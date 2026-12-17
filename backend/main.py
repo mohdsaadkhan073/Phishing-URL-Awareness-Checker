@@ -14,6 +14,10 @@ from backend.analyzer import (
     MLAssessment,
     ReputationStatus,
     URLValidationError,
+    build_explanations,
+    build_recommendations,
+    compute_risk_assessment,
+    explain_ml_assessment,
     get_default_config,
     parse_and_validate_url,
     run_detection_rules,
@@ -105,6 +109,21 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
             ),
         )
 
+    risk_assessment, per_rule_points = compute_risk_assessment(
+        findings=findings,
+        ml_assessment=ml_assessment,
+    )
+    explanations = build_explanations(findings, per_rule_points=per_rule_points)
+    ml_explanation = explain_ml_assessment(
+        ml_assessment=ml_assessment,
+        ml_score_contribution=risk_assessment.ml_score_contribution,
+    )
+    recommendations = build_recommendations(
+        findings=findings,
+        risk_assessment=risk_assessment,
+        ml_assessment=ml_assessment,
+    )
+
     return AnalyzeResponse(
         url=context.parsed.original_url,
         parsed_url=context.parsed,
@@ -112,5 +131,9 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
         total_findings=len(findings),
         analysis_status="completed",
         ml_assessment=ml_assessment,
+        risk_assessment=risk_assessment,
+        explanations=explanations,
+        ml_explanation=ml_explanation,
+        recommendations=recommendations,
         reputation=ReputationStatus(),
     )

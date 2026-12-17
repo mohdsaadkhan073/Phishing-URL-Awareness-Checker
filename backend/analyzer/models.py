@@ -83,8 +83,64 @@ class MLAssessment(BaseModel):
     message: str
 
 
+class ScoringGroupContribution(BaseModel):
+    """Group-level deterministic score breakdown preventing correlated double-counting."""
+
+    group_id: str
+    group_label: str
+    raw_points: int
+    applied_points: int
+    cap: int
+    rule_ids: list[str]
+
+
+class ScoringBasis(BaseModel):
+    """Transparent breakdown of how deterministic groups and ML contributed."""
+
+    groups: list[ScoringGroupContribution] = Field(default_factory=list)
+    ml_band: str
+    explanation: str
+
+
+class RiskAssessment(BaseModel):
+    """Heuristic risk assessment combining deterministic evidence and advisory ML."""
+
+    score: int = Field(..., ge=0, le=100)
+    max_score: int = 100
+    risk_level: Literal["Low", "Moderate", "High", "Very High"]
+    category_label: str
+    summary: str
+    deterministic_score: int = Field(..., ge=0, le=100)
+    ml_score_contribution: int = Field(..., ge=0, le=15)
+    ml_signal_status: Literal["available", "unavailable", "not_provided"]
+    scoring_basis: ScoringBasis
+    uncertainty_note: str
+
+
+class ExplanationItem(BaseModel):
+    """User-friendly explanation for an individual static finding."""
+
+    rule_id: str
+    title: str
+    importance: Literal["info", "low", "medium", "high"]
+    what_was_detected: str
+    why_suspicious: str
+    what_to_be_careful_about: str
+    score_contribution: int
+
+
+class MLExplanation(BaseModel):
+    """Separate plain-language explanation of the advisory ML signal."""
+
+    status: Literal["available", "unavailable", "not_provided"]
+    signal_band: str
+    summary: str
+    interpretation: str
+    score_contribution: int
+
+
 class AnalyzeResponse(BaseModel):
-    """Structured Phase 1.2 hybrid analysis response for POST /api/analyze."""
+    """Structured Phase 2 analysis response for POST /api/analyze."""
 
     url: str
     parsed_url: ParsedURL
@@ -92,6 +148,10 @@ class AnalyzeResponse(BaseModel):
     total_findings: int
     analysis_status: Literal["completed"] = "completed"
     ml_assessment: MLAssessment
+    risk_assessment: RiskAssessment
+    explanations: list[ExplanationItem]
+    ml_explanation: MLExplanation
+    recommendations: list[str]
     reputation: ReputationStatus
     disclaimer: str = (
         "This tool identifies potential URL warning signs using static heuristics "
