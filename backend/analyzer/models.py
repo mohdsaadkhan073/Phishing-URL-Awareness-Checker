@@ -115,8 +115,12 @@ class MLAssessment(BaseModel):
 
     status: Literal["available", "unavailable"]
     prediction: Optional[Literal["benign_like", "phishing_like"]] = None
-    phishing_likelihood: Optional[float] = None
-    threshold: Optional[float] = None
+    phishing_likelihood: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0, allow_inf_nan=False
+    )
+    threshold: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0, allow_inf_nan=False
+    )
     model_name: Optional[str] = None
     model_version: Optional[str] = None
     calibration_method: Optional[str] = None

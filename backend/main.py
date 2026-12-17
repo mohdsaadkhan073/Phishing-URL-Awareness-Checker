@@ -54,6 +54,18 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Attach defensive HTTP security headers and prevent caching of analyzed URLs."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/api/analyze"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Prevent internal stack traces or submitted URL details from leaking to clients."""
@@ -128,6 +140,7 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
     reputation_lookup = lookup_url_reputation(
         context,
         include_reputation=payload.include_reputation,
+        config=config,
     )
     reputation_status = explain_reputation(reputation_lookup)
     recommendations = build_recommendations(

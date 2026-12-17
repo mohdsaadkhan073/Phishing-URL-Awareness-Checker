@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import ipaddress
 import re
 from typing import Optional
+import unicodedata
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import idna
@@ -33,6 +34,29 @@ _INVALID_PERCENT_RE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _ASCII_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 # Detects an explicit scheme prefix before authority/path/query/fragment delimiters.
 _SCHEME_PREFIX_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+
+# Invisible zero-width and bidirectional override characters that can spoof displayed URLs.
+_DISALLOWED_FORMAT_CHARS = frozenset(
+    {
+        "\u061c",
+        "\u200b",
+        "\u200c",
+        "\u200d",
+        "\u200e",
+        "\u200f",
+        "\u202a",
+        "\u202b",
+        "\u202c",
+        "\u202d",
+        "\u202e",
+        "\u2060",
+        "\u2066",
+        "\u2067",
+        "\u2068",
+        "\u2069",
+        "\ufeff",
+    }
+)
 
 # Offline-only Public Suffix List extractor.
 # Limitation: relies on the PSL snapshot bundled with the installed tldextract package
@@ -72,8 +96,12 @@ def _validate_basic_input(raw_url: str) -> None:
         )
     for ch in raw_url:
         code = ord(ch)
-        if code < 32 or code == 127:
+        if code < 32 or code == 127 or unicodedata.category(ch) == "Cc":
             raise URLValidationError("URL must not contain control characters.")
+        if ch in _DISALLOWED_FORMAT_CHARS:
+            raise URLValidationError(
+                "URL must not contain invisible or bidirectional formatting characters."
+            )
         if ch.isspace():
             raise URLValidationError("URL must not contain unencoded whitespace.")
     if _INVALID_PERCENT_RE.search(raw_url):
@@ -272,7 +300,7 @@ def _build_normalized_url(
     hostport = f"{host_for_netloc}:{port}" if include_port else host_for_netloc
     if userinfo is not None:
         safe_userinfo = (
-            f"{userinfo.split(':', 1)[0]}:***" if ":" in userinfo else userinfo
+            f"{userinfo.split(':', 1)[0]}:***" if ":" in userinfo else "***"
         )
         netloc = f"{safe_userinfo}@{hostport}"
     else:

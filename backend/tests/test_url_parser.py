@@ -232,3 +232,21 @@ class TestMalformedInputs:
         oversized = "https://example.com/" + ("a" * MAX_URL_LENGTH)
         with pytest.raises(URLValidationError):
             parse_and_validate_url(oversized)
+
+    @pytest.mark.parametrize(
+        "bidi_or_invisible_url",
+        [
+            "https://example.com/login/\u202efdp.exe",
+            "https://example.com/\u200blogin",
+            "https://example.com/?q=\u2066redirect",
+        ],
+    )
+    def test_bidi_and_invisible_format_chars_rejected(self, bidi_or_invisible_url):
+        with pytest.raises(URLValidationError, match="invisible or bidirectional"):
+            parse_and_validate_url(bidi_or_invisible_url)
+
+    def test_single_token_userinfo_masked_in_normalized_url(self):
+        ctx = parse_and_validate_url("https://ghp_SecretTokenOnly@example.com/repo")
+        assert ctx.parsed.has_credentials is True
+        assert ctx.parsed.normalized_url == "https://***@example.com/repo"
+        assert "ghp_SecretTokenOnly" not in ctx.parsed.normalized_url

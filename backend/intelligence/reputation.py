@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import os
+import re
 import threading
 import time
 from typing import Literal, Optional
@@ -27,12 +28,39 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from backend.analyzer.config import AnalyzerConfig, ConfigurationError, get_default_config
 from backend.analyzer.url_parser import URLAnalysisContext
 
 VIRUSTOTAL_API_BASE = "https://www.virustotal.com/api/v3"
 DEFAULT_TIMEOUT = httpx.Timeout(connect=3.0, read=7.0, write=3.0, pool=3.0)
 DEFAULT_CACHE_MAX_ENTRIES = 256
 DEFAULT_CACHE_TTL_SECONDS = 300
+
+_EXTRA_SENSITIVE_PARAM_NAMES = frozenset(
+    {
+        "auth",
+        "key",
+        "api_key",
+        "apikey",
+        "access_token",
+        "id_token",
+        "refresh_token",
+        "session",
+        "sessionid",
+        "sid",
+        "jwt",
+        "code",
+        "reset_token",
+        "verification_code",
+        "email",
+    }
+)
+_FRAGMENT_SECRET_RE = re.compile(
+    r"(?:^|[&#])(access_token|id_token|refresh_token|token|secret|password|code|api_key)=",
+    re.IGNORECASE,
+)
+_JWT_LIKE_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?$")
+_OPAQUE_TOKEN_RE = re.compile(r"^[A-Za-z0-9+/_-]{40,}={0,2}$")
 
 ReputationState = Literal[
     "not_requested",
@@ -80,6 +108,54 @@ def _has_embedded_credentials(ctx: URLAnalysisContext) -> bool:
         or ctx.raw_userinfo is not None
         or "@" in urlsplit(ctx.parsed.normalized_url).netloc
     )
+
+
+def _resolve_sensitive_param_names(config: Optional[AnalyzerConfig]) -> frozenset[str]:
+    if config is not None:
+        return config.sensitive_param_names | _EXTRA_SENSITIVE_PARAM_NAMES
+    try:
+        return get_default_config().sensitive_param_names | _EXTRA_SENSITIVE_PARAM_NAMES
+    except ConfigurationError:
+        return _EXTRA_SENSITIVE_PARAM_NAMES
+
+
+def _detect_sensitive_url_detail(
+    ctx: URLAnalysisContext, config: Optional[AnalyzerConfig] = None
+) -> Optional[str]:
+    """Return an explanatory skip reason if external lookup would disclose URL secrets."""
+    if _has_embedded_credentials(ctx):
+        return (
+            "External reputation lookup was skipped because the URL contains "
+            "embedded credentials."
+        )
+
+    sensitive_names = _resolve_sensitive_param_names(config)
+    for name, value in ctx.query_params:
+        name_lower = name.strip().lower()
+        val_stripped = value.strip()
+        if name_lower in sensitive_names:
+            return (
+                "External reputation lookup was skipped because the URL contains "
+                "sensitive query parameters."
+            )
+        if "@" in val_stripped and not val_stripped.startswith(("http://", "https://")):
+            return (
+                "External reputation lookup was skipped because the URL contains "
+                "sensitive query parameters."
+            )
+        if _JWT_LIKE_RE.match(val_stripped) or _OPAQUE_TOKEN_RE.match(val_stripped):
+            return (
+                "External reputation lookup was skipped because the URL contains "
+                "opaque token-like query parameters."
+            )
+
+    if ctx.parsed.fragment and _FRAGMENT_SECRET_RE.search(ctx.parsed.fragment):
+        return (
+            "External reputation lookup was skipped because the URL fragment contains "
+            "sensitive token parameters."
+        )
+
+    return None
 
 
 def generate_virustotal_url_id(url: str) -> str:
@@ -267,6 +343,7 @@ def lookup_url_reputation(
     http_client: Optional[httpx.Client] = None,
     cache: Optional[ReputationCache] = _DEFAULT_CACHE,
     timeout: httpx.Timeout = DEFAULT_TIMEOUT,
+    config: Optional[AnalyzerConfig] = None,
 ) -> ReputationLookupResult:
     """Perform an opt-in, read-only VirusTotal URL reputation lookup."""
     if not include_reputation:
@@ -277,16 +354,14 @@ def lookup_url_reputation(
             detail="External reputation lookup was not requested (opt-in disabled).",
         )
 
-    if _has_embedded_credentials(ctx):
+    sensitive_detail = _detect_sensitive_url_detail(ctx, config=config)
+    if sensitive_detail is not None:
         return ReputationLookupResult(
             status="skipped_sensitive_url",
             provider="virustotal",
             checked=False,
             cached=False,
-            detail=(
-                "External reputation lookup was skipped because the URL contains "
-                "embedded authority credentials."
-            ),
+            detail=sensitive_detail,
         )
 
     resolved_key = api_key.strip() if isinstance(api_key, str) else get_virustotal_api_key()

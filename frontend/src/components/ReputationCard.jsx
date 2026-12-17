@@ -30,8 +30,17 @@ function getReputationMeta(reputation) {
       return { label: 'Not Requested (Opt-in Off)', tone: 'neutral', Icon: EyeOff };
     case 'not_configured':
       return { label: 'Not Configured', tone: 'neutral', Icon: KeyRound };
-    case 'skipped_sensitive_url':
-      return { label: 'Skipped (Embedded Credentials)', tone: 'info', Icon: KeyRound };
+    case 'skipped_sensitive_url': {
+      const summaryLower = (reputation.summary || '').toLowerCase();
+      return {
+        label:
+          summaryLower.includes('query') || summaryLower.includes('fragment')
+            ? 'Skipped (Sensitive Parameters)'
+            : 'Skipped (Embedded Credentials)',
+        tone: 'info',
+        Icon: KeyRound,
+      };
+    }
     case 'rate_limited':
       return { label: 'Rate Limited', tone: 'moderate', Icon: Clock };
     case 'timeout':

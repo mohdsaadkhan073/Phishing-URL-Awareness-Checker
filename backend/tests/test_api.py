@@ -174,3 +174,32 @@ def test_analyze_reputation_skips_credentials_and_hides_secrets(monkeypatch):
     assert "alice" not in str(data["reputation"])
     assert "VerySecretToken99" not in str(data["explanations"])
 
+
+def test_security_headers_and_no_store_on_analyze():
+    health_resp = client.get("/api/health")
+    assert health_resp.headers.get("x-content-type-options") == "nosniff"
+    assert health_resp.headers.get("x-frame-options") == "DENY"
+    assert health_resp.headers.get("referrer-policy") == "no-referrer"
+
+    analyze_resp = client.post("/api/analyze", json={"url": "https://www.wikipedia.org"})
+    assert analyze_resp.status_code == 200
+    assert analyze_resp.headers.get("cache-control") == "no-store"
+    assert analyze_resp.headers.get("x-content-type-options") == "nosniff"
+    assert analyze_resp.headers.get("referrer-policy") == "no-referrer"
+
+
+def test_api_skips_reputation_for_sensitive_query_and_preserves_local_analysis(monkeypatch):
+    monkeypatch.setenv("VIRUSTOTAL_API_KEY", "vt-secret-never-used")
+    resp = client.post(
+        "/api/analyze",
+        json={
+            "url": "https://example.com/reset?token=TopSecretReset987",
+            "include_reputation": True,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["reputation"]["status"] == "skipped_sensitive_url"
+    assert data["reputation"]["checked"] is False
+    assert "TopSecretReset987" not in str(data["reputation"])
+

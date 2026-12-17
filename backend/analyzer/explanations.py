@@ -7,6 +7,7 @@ inventing evidence, naming unverified organizations, or claiming guaranteed dete
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Callable, Optional
 
 from .models import (
@@ -434,6 +435,19 @@ def explain_ml_assessment(
 
     prob = ml_assessment.phishing_likelihood
     threshold = ml_assessment.threshold if ml_assessment.threshold is not None else 0.56
+    if not math.isfinite(prob) or prob < 0.0 or prob > 1.0 or not math.isfinite(threshold):
+        return MLExplanation(
+            status="unavailable",
+            signal_band="unavailable",
+            summary=(
+                "The offline machine-learning classifier could not produce a valid score for this check."
+            ),
+            interpretation=(
+                "Static rule checks still ran normally. An unavailable ML model is neither a "
+                "clean result nor a phishing warning."
+            ),
+            score_contribution=0,
+        )
     pct = round(prob * 100)
 
     if ml_assessment.prediction == "phishing_like":
@@ -531,7 +545,11 @@ def explain_reputation(lookup: "ReputationLookupResult") -> ReputationStatus:
             "Local static and ML analyses were completed normally."
         )
     elif status == "skipped_sensitive_url":
-        summary = "External reputation lookup was skipped because the URL contains embedded credentials."
+        summary = (
+            lookup.detail
+            if lookup.detail
+            else "External reputation lookup was skipped because the URL contains embedded credentials."
+        )
         interpretation = (
             "To avoid sharing potentially sensitive URL information with a third party, this URL "
             "was not sent to VirusTotal. Local URL analysis and machine-learning assessment were "

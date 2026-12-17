@@ -324,3 +324,22 @@ class TestPhase2APIIntegration:
         assert data["risk_assessment"]["risk_level"] == "Moderate"
         assert len(data["explanations"]) == len(data["findings"])
         get_default_classifier.cache_clear()
+
+    def test_non_finite_ml_assessment_treated_as_unavailable(self):
+        from backend.analyzer.models import MLAssessment
+
+        nan_ml = MLAssessment.model_construct(
+            status="available",
+            prediction="benign_like",
+            phishing_likelihood=float("nan"),
+            threshold=0.56,
+            message="corrupt float",
+        )
+        assessment, _ = compute_risk_assessment([], nan_ml)
+        assert assessment.ml_signal_status == "unavailable"
+        assert assessment.ml_score_contribution == 0
+        assert assessment.score == 0
+
+        explained = explain_ml_assessment(nan_ml, assessment.ml_score_contribution)
+        assert explained.status == "unavailable"
+        assert explained.score_contribution == 0

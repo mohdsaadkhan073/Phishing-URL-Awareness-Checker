@@ -13,6 +13,7 @@ never guarantees website safety.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Literal, Optional
 
 from .models import (
@@ -132,6 +133,8 @@ def _evaluate_ml_contribution(
 
     prob = ml_assessment.phishing_likelihood
     threshold = ml_assessment.threshold if ml_assessment.threshold is not None else 0.56
+    if not math.isfinite(prob) or prob < 0.0 or prob > 1.0 or not math.isfinite(threshold):
+        return 0, "unavailable", "unavailable"
 
     if prob < max(0.0, threshold - config.ml_borderline_margin):
         return 0, "available", "benign_like_clear"

@@ -365,7 +365,7 @@ class TestReputationCaching:
                 },
             )
 
-        ctx = parse_and_validate_url("https://example.com/private?secret=xyz")
+        ctx = parse_and_validate_url("https://example.com/articles?topic=networking")
         with _mock_client(handler) as client:
             first = lookup_url_reputation(
                 ctx, include_reputation=True, api_key="k", http_client=client, cache=cache
@@ -378,7 +378,7 @@ class TestReputationCaching:
         assert first.cached is False
         assert second.cached is True
         # Raw URL / query parameters must never appear as cache keys
-        assert all("secret=xyz" not in k and "example.com" not in k for k in cache._store.keys())
+        assert all("topic=networking" not in k and "example.com" not in k for k in cache._store.keys())
 
         # Errors must not be cached
         err_calls = 0
@@ -502,3 +502,39 @@ class TestPhase3APIIntegration:
         assert "AUTHORITY_USERINFO" in {f["rule_id"] for f in data["findings"]}
         assert data["ml_assessment"]["status"] == "available"
         assert data["risk_assessment"]["score"] >= 20
+
+    @pytest.mark.parametrize(
+        "sensitive_url,secret_fragment",
+        [
+            ("https://example.com/reset?token=ResetSecretToken999", "ResetSecretToken999"),
+            ("https://example.com/callback?api_key=VtSecretKey123", "VtSecretKey123"),
+            ("https://example.com/profile?email=alice@corp.example", "alice@corp.example"),
+            (
+                "https://example.com/oauth#access_token=FragBearerXYZ",
+                "FragBearerXYZ",
+            ),
+        ],
+    )
+    def test_sensitive_query_or_fragment_skips_virustotal_lookup(
+        self, monkeypatch, sensitive_url, secret_fragment
+    ):
+        monkeypatch.setenv("VIRUSTOTAL_API_KEY", "vt-test-secret-value")
+        calls = 0
+
+        def fail_if_called(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise AssertionError("VirusTotal must not be called for sensitive query/fragment URLs")
+
+        monkeypatch.setattr("backend.intelligence.reputation.httpx.Client.get", fail_if_called)
+
+        ctx = parse_and_validate_url(sensitive_url)
+        res = lookup_url_reputation(ctx, include_reputation=True)
+        assert calls == 0
+        assert res.status == "skipped_sensitive_url"
+        assert res.checked is False
+        assert secret_fragment not in res.detail
+
+        explained = explain_reputation(res)
+        assert explained.status == "skipped_sensitive_url"
+        assert secret_fragment not in str(explained.model_dump())

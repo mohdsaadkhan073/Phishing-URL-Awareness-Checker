@@ -169,3 +169,31 @@ class TestHybridAPIIntegration:
         assert data["ml_assessment"]["prediction"] is None
         assert "IP_HOSTNAME" in {f["rule_id"] for f in data["findings"]}
         get_default_classifier.cache_clear()
+
+    def test_missing_sha256_in_metadata_rejected_before_deserialization(self, tmp_path):
+        src_dir = Path("backend/ml/model")
+        shutil.copy(src_dir / "model_metadata.json", tmp_path / "model_metadata.json")
+        shutil.copy(src_dir / "phishing_classifier.joblib", tmp_path / "phishing_classifier.joblib")
+        meta = json.loads((tmp_path / "model_metadata.json").read_text(encoding="utf-8"))
+        del meta["artifact_sha256"]
+        (tmp_path / "model_metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+        with pytest.raises(MLArtifactError, match="artifact_sha256"):
+            OfflinePhishingClassifier.from_directory(model_dir=tmp_path)
+
+    def test_non_finite_ml_probability_degrades_gracefully(self):
+        import numpy as np
+
+        class _NanEstimator:
+            def predict_proba(self, X):
+                return np.asarray([[np.nan, np.nan]], dtype=float)
+
+        meta = {
+            "selected_model": "bad_nan",
+            "model_version": "0.0.1",
+            "recommended_threshold": 0.56,
+            "feature_schema_version": FEATURE_SCHEMA_VERSION,
+        }
+        clf = OfflinePhishingClassifier(model=_NanEstimator(), metadata=meta)
+        ctx = parse_and_validate_url("https://example.com")
+        with pytest.raises(MLArtifactError, match="non-finite"):
+            clf.predict(ctx)

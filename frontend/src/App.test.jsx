@@ -346,4 +346,37 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
     expect(screen.getByText('Borderline Phishing-Like')).toBeInTheDocument();
     expect(screen.getByText('60%')).toBeInTheDocument();
   });
+
+  it('rejects invisible bidirectional formatting characters client-side', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+    });
+
+    render(<App />);
+    const input = screen.getByLabelText(/target url/i);
+    fireEvent.change(input, { target: { value: 'https://example.com/login\u202efdp.exe' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyze url/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/invisible or bidirectional/i);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders sensitive query skip label and displays HTML-like strings safely as text', () => {
+    render(
+      <ReputationCard
+        reputation={{
+          status: 'skipped_sensitive_url',
+          provider: 'virustotal',
+          checked: false,
+          cached: false,
+          stats: null,
+          summary:
+            'External reputation lookup was skipped because the URL contains sensitive query parameters.',
+          interpretation: 'Not sent to VirusTotal.',
+        }}
+      />
+    );
+    expect(screen.getByText(/skipped \(sensitive parameters\)/i)).toBeInTheDocument();
+  });
 });

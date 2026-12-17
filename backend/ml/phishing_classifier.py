@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import json
+import math
 from pathlib import Path
+import re
 from typing import Any
 
 import joblib
@@ -30,6 +32,7 @@ from backend.ml.feature_extractor import (
 )
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent / "model"
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class MLArtifactError(RuntimeError):
@@ -63,7 +66,10 @@ class OfflinePhishingClassifier:
         self.model_name = str(metadata["selected_model"])
         self.model_version = str(metadata["model_version"])
         self.calibration_method = str(metadata.get("calibration_method", "unknown"))
-        self.threshold = float(metadata.get("recommended_threshold", 0.5))
+        threshold = float(metadata.get("recommended_threshold", 0.5))
+        if not math.isfinite(threshold) or threshold < 0.0 or threshold > 1.0:
+            raise MLArtifactError("Model metadata 'recommended_threshold' must be finite in [0.0, 1.0].")
+        self.threshold = threshold
         self.feature_schema_version = str(metadata["feature_schema_version"])
 
     @classmethod
@@ -102,12 +108,15 @@ class OfflinePhishingClassifier:
             raise MLArtifactError(f"Trained model artifact not found: {artifact_path}")
 
         expected_sha = metadata.get("artifact_sha256")
-        if isinstance(expected_sha, str) and expected_sha:
-            actual_sha = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
-            if actual_sha != expected_sha:
-                raise MLArtifactError(
-                    "Model artifact SHA-256 verification failed; artifact may be corrupted."
-                )
+        if not isinstance(expected_sha, str) or not _SHA256_HEX_RE.match(expected_sha.strip().lower()):
+            raise MLArtifactError(
+                "Model metadata must provide a valid 64-character hex 'artifact_sha256' digest."
+            )
+        actual_sha = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+        if actual_sha != expected_sha.strip().lower():
+            raise MLArtifactError(
+                "Model artifact SHA-256 verification failed; artifact may be corrupted."
+            )
 
         try:
             model = joblib.load(artifact_path)
@@ -125,8 +134,14 @@ class OfflinePhishingClassifier:
         """Run offline lexical classification on a parsed `URLAnalysisContext`."""
         features = extract_feature_vector(ctx, config=config)
         X = np.asarray([features], dtype=np.float32)
-        probs = self._model.predict_proba(X)
+        if not np.all(np.isfinite(X)):
+            raise MLArtifactError("Extracted feature vector contains non-finite values.")
+        probs = np.asarray(self._model.predict_proba(X), dtype=float)
+        if probs.ndim != 2 or probs.shape[0] < 1 or probs.shape[1] < 2:
+            raise MLArtifactError("Model predict_proba() returned an unexpected output shape.")
         phishing_prob = float(probs[0][1])
+        if not math.isfinite(phishing_prob) or phishing_prob < 0.0 or phishing_prob > 1.0:
+            raise MLArtifactError("Model produced a non-finite or out-of-range probability.")
         is_suspicious = phishing_prob >= self.threshold
 
         label = "phishing_like" if is_suspicious else "benign_like"

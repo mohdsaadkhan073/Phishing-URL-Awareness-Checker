@@ -8,6 +8,25 @@
 export const MAX_URL_LENGTH = 2048;
 
 const SCHEME_PREFIX_RE = /^([A-Za-z][A-Za-z0-9+.-]*):/;
+const DISALLOWED_FORMAT_CHARS = new Set([
+  '\u061c',
+  '\u200b',
+  '\u200c',
+  '\u200d',
+  '\u200e',
+  '\u200f',
+  '\u202a',
+  '\u202b',
+  '\u202c',
+  '\u202d',
+  '\u202e',
+  '\u2060',
+  '\u2066',
+  '\u2067',
+  '\u2068',
+  '\u2069',
+  '\ufeff',
+]);
 
 export function validateUrlInput(rawValue) {
   if (typeof rawValue !== 'string' || !rawValue.trim()) {
@@ -19,11 +38,15 @@ export function validateUrlInput(rawValue) {
   }
 
   for (let i = 0; i < rawValue.length; i += 1) {
+    const ch = rawValue[i];
     const code = rawValue.charCodeAt(i);
     if (code < 32 || code === 127) {
       return 'URL must not contain control characters.';
     }
-    if (/\s/.test(rawValue[i])) {
+    if (DISALLOWED_FORMAT_CHARS.has(ch)) {
+      return 'URL must not contain invisible or bidirectional formatting characters.';
+    }
+    if (/\s/.test(ch)) {
       return 'URL must not contain unencoded spaces or line breaks.';
     }
   }
