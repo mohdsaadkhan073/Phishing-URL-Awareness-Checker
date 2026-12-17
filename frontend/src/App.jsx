@@ -1,122 +1,335 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Shield, Terminal } from 'lucide-react';
+import Footer from './components/Footer';
+import FindingsPanel from './components/FindingsPanel';
+import Header from './components/Header';
+import InfoModal from './components/InfoModal';
+import MlAssessmentCard from './components/MlAssessmentCard';
+import NotificationBanner from './components/NotificationBanner';
+import ParsedUrlSummary from './components/ParsedUrlSummary';
+import RecommendationsPanel from './components/RecommendationsPanel';
+import ReputationCard from './components/ReputationCard';
+import RiskAssessmentCard from './components/RiskAssessmentCard';
+import UrlAnalyzerForm from './components/UrlAnalyzerForm';
+import { analyzeUrl, checkBackendHealth } from './services/api';
+import { validateUrlInput } from './utils/urlValidation';
+import './App.css';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [urlInput, setUrlInput] = useState('');
+  const [includeReputation, setIncludeReputation] = useState(false);
+  const [validationError, setValidationError] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [notification, setNotification] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [activeModal, setActiveModal] = useState(null);
+  const [healthState, setHealthState] = useState({
+    status: 'checking',
+    detail: 'Checking backend API status...',
+  });
+
+  const requestAbortRef = useRef(null);
+
+  const runHealthCheck = useCallback(async () => {
+    setHealthState({ status: 'checking', detail: 'Checking backend API status...' });
+    const result = await checkBackendHealth();
+    setHealthState({
+      status: result.reachable ? 'ok' : 'offline',
+      detail: result.detail || (result.reachable ? 'Backend API reachable' : 'Offline'),
+    });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    checkBackendHealth({ signal: controller.signal })
+      .then((result) => {
+        setHealthState({
+          status: result.reachable ? 'ok' : 'offline',
+          detail: result.detail || (result.reachable ? 'Backend API reachable' : 'Offline'),
+        });
+      })
+      .catch((err) => {
+        if (err && err.name === 'AbortError') {
+          return;
+        }
+        setHealthState({ status: 'offline', detail: 'Backend API is unreachable.' });
+      });
+
+    return () => {
+      controller.abort();
+      if (requestAbortRef.current) {
+        requestAbortRef.current.abort();
+      }
+    };
+  }, []);
+
+  function handleUrlChange(nextValue) {
+    setUrlInput(nextValue);
+    if (validationError) {
+      setValidationError(null);
+    }
+  }
+
+  function handleLoadSample(sampleUrl) {
+    setUrlInput(sampleUrl);
+    setValidationError(null);
+    setNotification(null);
+  }
+
+  function handleReset() {
+    if (requestAbortRef.current) {
+      requestAbortRef.current.abort();
+      requestAbortRef.current = null;
+    }
+    setIsLoading(false);
+    setUrlInput('');
+    setValidationError(null);
+    setNotification(null);
+    setAnalysisResult(null);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (isLoading) {
+      return;
+    }
+
+    const clientError = validateUrlInput(urlInput);
+    if (clientError) {
+      setValidationError(clientError);
+      setNotification(null);
+      return;
+    }
+
+    if (requestAbortRef.current) {
+      requestAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
+
+    setValidationError(null);
+    setNotification(null);
+    setAnalysisResult(null);
+    setIsLoading(true);
+
+    try {
+      const result = await analyzeUrl({
+        url: urlInput,
+        includeReputation,
+        signal: controller.signal,
+      });
+      setAnalysisResult(result);
+      setHealthState({ status: 'ok', detail: 'Backend API reachable' });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return;
+      }
+      if (err && err.code === 'VALIDATION_ERROR') {
+        setValidationError(err.message);
+      } else {
+        setNotification({
+          type: 'error',
+          title: 'Analysis Failed',
+          message:
+            err?.message ||
+            'An unexpected error occurred while contacting the analysis backend.',
+        });
+        if (err && err.code === 'NETWORK_ERROR') {
+          setHealthState({ status: 'offline', detail: err.message });
+        }
+      }
+    } finally {
+      if (requestAbortRef.current === controller) {
+        requestAbortRef.current = null;
+      }
+      setIsLoading(false);
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      <Header
+        healthState={healthState}
+        onRetryHealth={() => runHealthCheck()}
+        onOpenMethodology={() => setActiveModal('methodology')}
+        onOpenPrivacy={() => setActiveModal('privacy')}
+      />
+
+      <main id="main-content" className="container main-content">
+        <UrlAnalyzerForm
+          urlInput={urlInput}
+          onUrlChange={handleUrlChange}
+          includeReputation={includeReputation}
+          onIncludeReputationChange={setIncludeReputation}
+          validationError={validationError}
+          isLoading={isLoading}
+          onSubmit={handleSubmit}
+          onReset={handleReset}
+          onLoadSample={handleLoadSample}
+        />
+
+        <NotificationBanner
+          notification={notification}
+          onDismiss={() => setNotification(null)}
+        />
+
+        {isLoading && (
+          <section className="panel-card loading-panel" aria-live="polite">
+            <Terminal size={20} className="tone-lime" aria-hidden="true" />
+            <div>
+              <h2 className="panel-title">Running Static URL Analysis...</h2>
+              <p className="muted-note">
+                Validating syntax, extracting registered domain components, evaluating heuristic
+                rules, and running the offline lexical model. No external webpage is being visited.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {!isLoading && !analysisResult && (
+          <section className="panel-card empty-state-panel" aria-labelledby="empty-state-heading">
+            <div className="panel-header-row">
+              <div>
+                <span className="section-eyebrow">HOW INSPECTION WORKS</span>
+                <h2 id="empty-state-heading" className="panel-title">
+                  Ready to Inspect a Link Safely
+                </h2>
+              </div>
+              <Shield size={18} className="panel-icon" aria-hidden="true" />
+            </div>
+
+            <div className="how-grid">
+              <div className="how-step">
+                <span className="how-num">01</span>
+                <h3 className="how-title">Static URL Parsing</h3>
+                <p className="how-desc">
+                  Inspects scheme, IP literals, authority delimiters, punycode, subdomains, and
+                  public suffixes offline without visiting or resolving the target host.
+                </p>
+              </div>
+              <div className="how-step">
+                <span className="how-num">02</span>
+                <h3 className="how-title">Rules &amp; Advisory ML</h3>
+                <p className="how-desc">
+                  Combines correlation-capped deterministic warning rules with an offline lexical
+                  classifier trained on real URLs, explaining uncertainty clearly.
+                </p>
+              </div>
+              <div className="how-step">
+                <span className="how-num">03</span>
+                <h3 className="how-title">Opt-In Reputation</h3>
+                <p className="how-desc">
+                  External VirusTotal lookup stays off by default so sensitive URLs are never
+                  disclosed without your explicit consent.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {!isLoading && analysisResult && (
+          <div className="results-stack" aria-live="polite">
+            <RiskAssessmentCard riskAssessment={analysisResult.risk_assessment} />
+
+            <div className="results-two-col">
+              <MlAssessmentCard
+                mlAssessment={analysisResult.ml_assessment}
+                mlExplanation={analysisResult.ml_explanation}
+              />
+              <ReputationCard reputation={analysisResult.reputation} />
+            </div>
+
+            <FindingsPanel
+              findings={analysisResult.findings}
+              explanations={analysisResult.explanations}
+            />
+
+            <ParsedUrlSummary parsedUrl={analysisResult.parsed_url} />
+
+            <RecommendationsPanel
+              recommendations={analysisResult.recommendations}
+              disclaimer={analysisResult.disclaimer}
+            />
+          </div>
+        )}
+      </main>
+
+      <Footer
+        onOpenMethodology={() => setActiveModal('methodology')}
+        onOpenPrivacy={() => setActiveModal('privacy')}
+      />
+
+      <InfoModal
+        isOpen={activeModal === 'methodology'}
+        title="Detection & Scoring Methodology"
+        subtitle="How PHISH//GUARD evaluates URLs statically without visiting them"
+        onClose={() => setActiveModal(null)}
+      >
+        <div className="modal-copy">
+          <h3>1. Static URL Validation &amp; Parsing</h3>
           <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
+            Only explicit HTTP and HTTPS addresses are accepted. Unsafe schemes such as{' '}
+            <code>javascript:</code>, <code>file:</code>, and <code>data:</code> are rejected.
+            Registered domains and subdomains are extracted using an offline Public Suffix List
+            snapshot rather than naive dot splitting.
+          </p>
+          <h3>2. Correlation-Capped Deterministic Rules</h3>
+          <p>
+            Static rules examine IP hostnames, embedded authority <code>@</code> credentials,
+            punycode and mixed-script homographs, subdomain depth, conservative brand lookalikes,
+            URL shorteners, unusual TLDs, URL length, unencrypted HTTP, and path/query redirect
+            patterns. Related rules are grouped and capped so one URL trait cannot inflate the
+            heuristic score.
+          </p>
+          <h3>3. Advisory Offline ML Signal</h3>
+          <p>
+            A calibrated HistGradientBoosting classifier inspects 34 bias-reduced lexical features
+            offline. It contributes 0 to 15 advisory points when phishing-like and 0 points when
+            benign-like or unavailable, so it never erases deterministic findings.
+          </p>
+          <h3>4. Score Thresholds</h3>
+          <ul>
+            <li>0–24: Low apparent risk (never a guarantee of safety)</li>
+            <li>25–49: Moderate risk</li>
+            <li>50–74: High risk</li>
+            <li>75–100: Very high risk</li>
+          </ul>
+        </div>
+      </InfoModal>
+
+      <InfoModal
+        isOpen={activeModal === 'privacy'}
+        title="Privacy, External Disclosure & Limitations"
+        subtitle="What this tool does and does not do"
+        onClose={() => setActiveModal(null)}
+      >
+        <div className="modal-copy">
+          <h3>No Website Visits or Script Execution</h3>
+          <p>
+            PHISH//GUARD never opens submitted URLs, never follows HTTP redirects, never executes
+            remote JavaScript, and never stores submitted URLs in browser local or session storage.
+          </p>
+          <h3>Optional VirusTotal Reputation Disclosure</h3>
+          <p>
+            External reputation lookup is disabled by default. When you explicitly check the
+            VirusTotal opt-in box, the normalized URL identifier is sent to VirusTotal&apos;s
+            read-only report lookup endpoint (<code>GET /api/v3/urls/&#123;id&#125;</code>).
+            PHISH//GUARD never submits URLs for new scans and automatically skips external lookup
+            (<code>skipped_sensitive_url</code>) if embedded authority credentials are detected.
+          </p>
+          <h3>Important Limitations</h3>
+          <p>
+            No heuristic tool can guarantee phishing detection. Legitimate sites can trigger
+            contextual warnings (such as login paths or long URLs), while newly registered or
+            compromised legitimate hosts can look structurally clean. Always verify sensitive
+            destinations independently via trusted bookmarks.
           </p>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      </InfoModal>
+    </div>
+  );
 }
-
-export default App

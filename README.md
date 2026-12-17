@@ -12,26 +12,57 @@ The application communicates uncertainty honestly and never claims guaranteed ph
 
 ## Approved Technology Stack
 
-- **Frontend:** React.js + Vite (JavaScript, CSS)
+- **Frontend:** React.js + Vite (JavaScript, CSS, `lucide-react`)
 - **Backend:** Python + FastAPI + Pydantic + Uvicorn
 - **Static Analysis:** `urllib.parse`, Python regular expressions, `tldextract` (configured with local/bundled Public Suffix List data)
-- **Optional Threat Intelligence:** VirusTotal API
-- **Testing:** `pytest`, `httpx`
+- **Optional ML Advisory:** Scikit-learn `HistGradientBoostingClassifier` on 34 lexical URL features
+- **Optional Threat Intelligence:** VirusTotal API v3 (opt-in existing report lookup only)
+- **Testing:** `pytest`, `httpx`, `vitest`, `@testing-library/react`
+
+## Running Locally
+
+### Backend (FastAPI)
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Optional environment variable for VirusTotal reputation lookup (in `.env`, never commit):
+
+- `VIRUSTOTAL_API_KEY`
+
+### Frontend (React + Vite)
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Optional frontend environment variable (see `frontend/.env.example`):
+
+- `VITE_API_BASE_URL` (defaults to `http://127.0.0.1:8000`)
+
+Verification commands in `frontend/`:
+
+- `npm run lint` (`oxlint`)
+- `npm test` (`vitest run`)
+- `npm run build` (`vite build`)
 
 ## Current Development Status
 
-**Phase 0 — Repository Initialization and Development Environment Setup**
+**Phase 4 — React Frontend and Dashboard (Implementation & Unit Verification Complete; Live Browser Visual Check Pending)**
 
-- Repository directory structure, `.gitignore`, isolated Python virtual environment (`backend/.venv/`), minimal FastAPI verification endpoint (`GET /api/health`), and Vite React frontend scaffold are initialized.
-- Core URL parsing, static detection rules, risk scoring, explanation engine, threat intelligence integration, and the user dashboard are **not yet implemented** and are scheduled for subsequent phases.
+- **Phase 0–3 Backend:** Generalized URL parser, deterministic detection rules, correlation-aware risk scoring and explanation engine, offline ML advisory classifier, and opt-in VirusTotal v3 reputation lookup (`GET /api/health`, `POST /api/analyze`).
+- **Phase 4 Frontend:** Obsidian Protocol React + Vite dashboard connecting directly to the FastAPI backend with explicit VirusTotal opt-in consent (OFF by default), modular analysis panels, accessible modals, and responsive layout.
 
 ## Planned Development Phases
 
-1. **Phase 0:** Repository Inspection and Development Environment Setup *(Current)*
-2. **Phase 1:** Backend Foundation and URL Analysis Engine
-3. **Phase 2:** Risk Scoring and Explanation Engine
-4. **Phase 3:** Threat Intelligence Integration
-5. **Phase 4:** React Frontend and Dashboard
+1. **Phase 0:** Repository Inspection and Development Environment Setup *(Completed)*
+2. **Phase 1 / 1.1 / 1.2:** Backend Foundation, URL Analysis Engine, Rule Audit & ML Advisory *(Completed)*
+3. **Phase 2:** Risk Scoring and Explanation Engine *(Completed)*
+4. **Phase 3:** Threat Intelligence Integration *(Completed)*
+5. **Phase 4:** React Frontend and Dashboard *(Implemented — awaiting Phase 4 review)*
 6. **Phase 5:** Integration and End-to-End Testing
 7. **Phase 6:** Security Review and Refinement
 8. **Phase 7:** Documentation and Hackathon Presentation
