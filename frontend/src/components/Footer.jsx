@@ -1,9 +1,14 @@
+import ThreatScanIcon from './ThreatScanIcon';
+
 export default function Footer({ onOpenMethodology, onOpenPrivacy }) {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
         <div className="footer-left">
-          <strong className="footer-brand">PHISH//GUARD</strong>
+          <span className="footer-brand-wrap">
+            <ThreatScanIcon size={16} className="footer-brand-icon" />
+            <strong className="footer-brand">ThreatScan</strong>
+          </span>
           <span className="footer-copy">
             Static URL awareness tool. Does not open submitted websites or guarantee detection.
           </span>

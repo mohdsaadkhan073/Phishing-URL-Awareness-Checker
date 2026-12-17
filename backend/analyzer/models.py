@@ -209,4 +209,4 @@ class HealthResponse(BaseModel):
     """Health-check response schema."""
 
     status: Literal["ok"] = "ok"
-    application: str = "Phishing URL Awareness Checker"
+    application: str = "ThreatScan"

@@ -7,6 +7,9 @@
   --accent-lime: #C6F36A;
   --accent-lime-hover: #D4F884;
   --accent-lime-text: #111311;
+  --accent-lime-glow: rgba(198, 243, 106, 0.32);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* Text Hierarchy */
   --text-primary: #F4F4EC;

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Shield, Terminal } from 'lucide-react';
 import Footer from './components/Footer';
 import FindingsPanel from './components/FindingsPanel';
 import Header from './components/Header';
@@ -10,6 +9,7 @@ import ParsedUrlSummary from './components/ParsedUrlSummary';
 import RecommendationsPanel from './components/RecommendationsPanel';
 import ReputationCard from './components/ReputationCard';
 import RiskAssessmentCard from './components/RiskAssessmentCard';
+import ThreatScanIcon from './components/ThreatScanIcon';
 import UrlAnalyzerForm from './components/UrlAnalyzerForm';
 import { analyzeUrl, checkBackendHealth } from './services/api';
 import { validateUrlInput } from './utils/urlValidation';
@@ -188,7 +188,9 @@ export default function App() {
 
         {isLoading && (
           <section className="panel-card loading-panel" aria-live="polite">
-            <Terminal size={20} className="tone-lime" aria-hidden="true" />
+            <span className="loading-radar" aria-hidden="true">
+              <ThreatScanIcon size={22} className="tone-lime" />
+            </span>
             <div>
               <h2 className="panel-title">Running Static URL Analysis...</h2>
               <p className="muted-note">
@@ -208,7 +210,7 @@ export default function App() {
                   Ready to Inspect a Link Safely
                 </h2>
               </div>
-              <Shield size={18} className="panel-icon" aria-hidden="true" />
+              <ThreatScanIcon size={20} className="panel-icon tone-lime" />
             </div>
 
             <div className="how-grid">
@@ -275,7 +277,7 @@ export default function App() {
       <InfoModal
         isOpen={activeModal === 'methodology'}
         title="Detection & Scoring Methodology"
-        subtitle="How PHISH//GUARD evaluates URLs statically without visiting them"
+        subtitle="How ThreatScan evaluates URLs statically without visiting them"
         onClose={() => setActiveModal(null)}
       >
         <div className="modal-copy">
@@ -319,16 +321,17 @@ export default function App() {
         <div className="modal-copy">
           <h3>No Website Visits or Script Execution</h3>
           <p>
-            PHISH//GUARD never opens submitted URLs, never follows HTTP redirects, never executes
+            ThreatScan never opens submitted URLs, never follows HTTP redirects, never executes
             remote JavaScript, and never stores submitted URLs in browser local or session storage.
           </p>
           <h3>Optional VirusTotal Reputation Disclosure</h3>
           <p>
-            External reputation lookup is disabled by default. When you explicitly check the
-            VirusTotal opt-in box, the normalized URL identifier is sent to VirusTotal&apos;s
+            External reputation lookup is disabled by default. When you explicitly enable the
+            VirusTotal opt-in toggle, the normalized URL identifier is sent to VirusTotal&apos;s
             read-only report lookup endpoint (<code>GET /api/v3/urls/&#123;id&#125;</code>).
-            PHISH//GUARD never submits URLs for new scans and automatically skips external lookup
-            (<code>skipped_sensitive_url</code>) if embedded authority credentials are detected.
+            ThreatScan never submits URLs for new scans and automatically skips external lookup
+            (<code>skipped_sensitive_url</code>) if embedded credentials or sensitive query/fragment
+            parameters are detected.
           </p>
           <h3>Important Limitations</h3>
           <p>

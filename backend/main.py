@@ -1,4 +1,4 @@
-"""FastAPI application entry point for the Phishing URL Awareness Checker backend."""
+"""FastAPI application entry point for the ThreatScan URL awareness backend."""
 
 import os
 
@@ -37,7 +37,7 @@ def _get_allowed_origins() -> list[str]:
 
 
 app = FastAPI(
-    title="Phishing URL Awareness Checker",
+    title="ThreatScan",
     description=(
         "Static URL analysis API that extracts URL components and identifies "
         "common heuristic phishing warning signs without visiting submitted URLs."

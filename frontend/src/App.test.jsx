@@ -107,7 +107,7 @@ function makeMockAnalyzeResponse(overrides = {}) {
   };
 }
 
-describe('PHISH//GUARD Frontend Dashboard', () => {
+describe('ThreatScan Frontend Dashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.stubEnv('VITE_API_BASE_URL', 'http://127.0.0.1:8000');
@@ -127,15 +127,29 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('defaults external reputation consent toggle to OFF and renders empty state', async () => {
+  it('defaults external reputation switch toggle to OFF, uses ThreatScan branding, and removes old subheadings', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+      json: async () => ({ status: 'ok', application: 'ThreatScan' }),
     });
 
     render(<App />);
-    const consentCheckbox = screen.getByLabelText(/check existing virustotal reputation/i);
-    expect(consentCheckbox).not.toBeChecked();
+    expect(screen.getAllByText('ThreatScan').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/url awareness inspector/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/understand what hides behind suspicious-looking urls/i)
+    ).not.toBeInTheDocument();
+
+    const consentToggle = screen.getByRole('switch', {
+      name: /check existing virustotal reputation/i,
+    });
+    expect(consentToggle).not.toBeChecked();
+    expect(screen.getByText('OFF')).toBeInTheDocument();
+    fireEvent.click(consentToggle);
+    expect(consentToggle).toBeChecked();
+    expect(screen.getByText('ON')).toBeInTheDocument();
+    fireEvent.click(consentToggle);
+
     expect(screen.getByText(/ready to inspect a link safely/i)).toBeInTheDocument();
 
     await waitFor(() => {
@@ -146,7 +160,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
   it('validates invalid schemes without altering input or calling backend analyze', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+      json: async () => ({ status: 'ok', application: 'ThreatScan' }),
     });
 
     render(<App />);
@@ -170,7 +184,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
       if (String(url).endsWith('/api/health')) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+          json: async () => ({ status: 'ok', application: 'ThreatScan' }),
         });
       }
       return analyzePromise;
@@ -206,7 +220,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
       if (String(url).endsWith('/api/health')) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+          json: async () => ({ status: 'ok', application: 'ThreatScan' }),
         });
       }
       return Promise.reject(new TypeError('Failed to fetch'));
@@ -227,7 +241,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
       if (String(url).endsWith('/api/health')) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+          json: async () => ({ status: 'ok', application: 'ThreatScan' }),
         });
       }
       return Promise.resolve({
@@ -249,7 +263,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
   it('closes modal on Escape key and restores focus to trigger button', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+      json: async () => ({ status: 'ok', application: 'ThreatScan' }),
     });
 
     render(<App />);
@@ -260,7 +274,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
     methodologyBtn.focus();
     fireEvent.click(methodologyBtn);
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(document.body.style.overflow).toBe('hidden');
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -350,7 +364,7 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
   it('rejects invisible bidirectional formatting characters client-side', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+      json: async () => ({ status: 'ok', application: 'ThreatScan' }),
     });
 
     render(<App />);

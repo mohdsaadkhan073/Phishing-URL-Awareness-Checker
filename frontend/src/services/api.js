@@ -1,5 +1,5 @@
 /**
- * Backend API client for PHISH//GUARD.
+ * Backend API client for ThreatScan.
  *
  * Security & Privacy Rules:
  * - Requires an explicitly configured VITE_API_BASE_URL (no hardcoded fallback URL).

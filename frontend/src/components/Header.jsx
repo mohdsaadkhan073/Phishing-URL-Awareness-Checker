@@ -1,4 +1,5 @@
-import { Activity, BookOpen, Lock, RefreshCw, Shield } from 'lucide-react';
+import { Activity, BookOpen, Lock, RefreshCw } from 'lucide-react';
+import ThreatScanIcon from './ThreatScanIcon';
 
 export default function Header({
   healthState,
@@ -27,15 +28,12 @@ export default function Header({
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <div className="brand-group">
+        <a href="#inspector" className="brand-group">
           <span className="brand-mark" aria-hidden="true">
-            <Shield size={20} strokeWidth={2.1} />
+            <ThreatScanIcon size={21} />
           </span>
-          <div className="brand-text">
-            <span className="brand-name">PHISH//GUARD</span>
-            <span className="brand-sub">URL Awareness Inspector</span>
-          </div>
-        </div>
+          <span className="brand-name">ThreatScan</span>
+        </a>
 
         <nav className="header-nav" aria-label="Primary">
           <a href="#inspector" className="nav-link">

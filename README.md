@@ -1,4 +1,4 @@
-# Phishing URL Awareness Checker
+# ThreatScan — Phishing URL Awareness Checker
 
 ## Problem Statement
 
@@ -6,7 +6,7 @@ Create a tool that examines a URL for simple warning signs, explains potential r
 
 ## Project Purpose
 
-Phishing URL Awareness Checker is an explainable cybersecurity awareness web application. It is designed to inspect user-submitted URLs statically (without automatically visiting or executing them), highlight common suspicious characteristics, compute a transparent heuristic warning score, optionally consult external threat intelligence when configured, and provide practical safe-browsing precautions.
+ThreatScan is an explainable cybersecurity awareness web application. It is designed to inspect user-submitted URLs statically (without automatically visiting or executing them), highlight common suspicious characteristics, compute a transparent heuristic warning score, optionally consult external threat intelligence when configured, and provide practical safe-browsing precautions.
 
 The application communicates uncertainty honestly and never claims guaranteed phishing detection or absolute website safety.
 

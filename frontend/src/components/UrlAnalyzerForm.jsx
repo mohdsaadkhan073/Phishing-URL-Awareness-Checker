@@ -1,4 +1,8 @@
+import { useEffect, useState } from 'react';
 import { EyeOff, GlobeLock, Loader2, RotateCcw, Search } from 'lucide-react';
+import ThreatScanIcon from './ThreatScanIcon';
+
+const HERO_HEADLINE = "Don't trust the link. Inspect it.";
 
 export default function UrlAnalyzerForm({
   urlInput,
@@ -10,23 +14,69 @@ export default function UrlAnalyzerForm({
   onSubmit,
   onReset,
 }) {
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const [typedLength, setTypedLength] = useState(
+    prefersReducedMotion ? HERO_HEADLINE.length : 0
+  );
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      return undefined;
+    }
+
+    const startTimeout = window.setTimeout(() => {
+      setTypedLength(0);
+    }, 0);
+
+    const interval = window.setInterval(() => {
+      setTypedLength((prev) => {
+        if (prev >= HERO_HEADLINE.length) {
+          window.clearInterval(interval);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 34);
+
+    return () => {
+      window.clearTimeout(startTimeout);
+      window.clearInterval(interval);
+    };
+  }, [prefersReducedMotion]);
+
+  const displayedHeadline = prefersReducedMotion
+    ? HERO_HEADLINE
+    : HERO_HEADLINE.slice(0, typedLength);
+  const isTyping = !prefersReducedMotion && typedLength < HERO_HEADLINE.length;
+
   return (
     <section id="inspector" className="analyzer-panel" aria-labelledby="hero-heading">
       <div className="hero-block">
         <div className="eyebrow-row">
-          <span className="eyebrow-tag">STATIC URL INSPECTION</span>
+          <span className="eyebrow-tag">
+            <ThreatScanIcon size={14} className="eyebrow-icon" />
+            <span>STATIC URL INSPECTION</span>
+          </span>
           <span className="eyebrow-meta">
             <EyeOff size={14} aria-hidden="true" />
             <span>Zero page fetching or execution</span>
           </span>
         </div>
-        <h1 id="hero-heading" className="hero-title">
-          Don&apos;t trust the link. Inspect it.
+
+        <h1
+          id="hero-heading"
+          className={`hero-title ${isTyping ? 'hero-title--typing' : 'hero-title--ready'}`}
+          aria-label={HERO_HEADLINE}
+        >
+          <span className="hero-title-text" aria-hidden="true">
+            {displayedHeadline}
+          </span>
+          <span className="typewriter-cursor" aria-hidden="true" />
         </h1>
-        <p className="hero-subtitle">
-          Understand what hides behind suspicious-looking URLs. Examine warning signs
-          before sharing sensitive information.
-        </p>
       </div>
 
       <form className="analyzer-form" onSubmit={onSubmit} noValidate>
@@ -92,29 +142,40 @@ export default function UrlAnalyzerForm({
           )}
         </div>
 
-        <div className="consent-box">
+        <div className={`consent-box ${includeReputation ? 'consent-box--active' : ''}`}>
           <div className="consent-control-row">
-            <input
-              id="reputation-consent-toggle"
-              type="checkbox"
-              className="consent-checkbox"
-              checked={includeReputation}
-              onChange={(event) => onIncludeReputationChange(event.target.checked)}
-              disabled={isLoading}
-            />
-            <label htmlFor="reputation-consent-toggle" className="consent-label">
-              <GlobeLock size={16} aria-hidden="true" />
-              <span>Check existing VirusTotal reputation (optional, off by default)</span>
+            <label
+              htmlFor="reputation-consent-toggle"
+              className={`consent-toggle-wrap ${isLoading ? 'is-disabled' : ''}`}
+            >
+              <input
+                id="reputation-consent-toggle"
+                type="checkbox"
+                role="switch"
+                className="toggle-input"
+                checked={includeReputation}
+                onChange={(event) => onIncludeReputationChange(event.target.checked)}
+                disabled={isLoading}
+              />
+              <span className="toggle-track" aria-hidden="true">
+                <span className="toggle-thumb" />
+              </span>
+              <span className="consent-label">
+                <GlobeLock size={16} aria-hidden="true" />
+                <span>Check existing VirusTotal reputation</span>
+                <span className={`toggle-state-pill ${includeReputation ? 'is-on' : ''}`}>
+                  {includeReputation ? 'ON' : 'OFF'}
+                </span>
+              </span>
             </label>
           </div>
           <p className="consent-disclosure">
             When enabled, the submitted URL identifier is disclosed to VirusTotal (a third-party
-            service) to check for an existing reputation report. PHISH//GUARD never submits URLs for
-            new scans, automatically skips URLs containing embedded credentials, and does not
-            guarantee higher accuracy when enabled.
+            service) to check for an existing reputation report. ThreatScan never submits URLs for
+            new scans, automatically skips URLs containing embedded credentials or sensitive
+            parameters, and does not guarantee higher accuracy when enabled.
           </p>
         </div>
-
       </form>
     </section>
   );
