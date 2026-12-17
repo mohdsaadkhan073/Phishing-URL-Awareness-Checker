@@ -147,6 +147,44 @@ def _evaluate_ml_contribution(
     return config.ml_strong_points, "available", "phishing_like_strong"
 
 
+def _build_authoritative_verdict(
+    risk_level: str,
+    findings: list[Finding],
+    ml_band: str,
+) -> tuple[str, str]:
+    """Return consistent backend `(verdict_label, headline)` without ever claiming safety."""
+    if risk_level == "Very High":
+        return (
+            "Very High Risk",
+            "Very high-risk warning indicators detected — do not enter credentials.",
+        )
+    if risk_level == "High":
+        return (
+            "High Risk",
+            "High-risk warning indicators detected — avoid sharing sensitive data.",
+        )
+    if risk_level == "Moderate":
+        return (
+            "Moderate Risk",
+            "Moderate-risk warning indicators detected — verify before trusting.",
+        )
+
+    is_ml_flagged = ml_band in (
+        "phishing_like_borderline",
+        "phishing_like_elevated",
+        "phishing_like_strong",
+    )
+    if not findings and not is_ml_flagged:
+        return (
+            "Low Risk Signals — Unverified",
+            "No static warning indicators detected — legitimacy unverified.",
+        )
+    return (
+        "Low Risk Signals — Unverified",
+        "Low static warning indicators detected — verify before trusting.",
+    )
+
+
 def _build_overall_summary(
     risk_level: str,
     findings: list[Finding],
@@ -158,18 +196,18 @@ def _build_overall_summary(
             return (
                 "No deterministic structural warnings were triggered, though the advisory "
                 "lexical ML model noticed patterns resembling phishing URLs in its training data. "
-                "Verify the domain independently before trusting the link."
+                "Legitimacy is not verified — inspect the domain independently before trusting the link."
             )
         if ml_assessment is None or ml_assessment.status != "available":
             return (
                 "No common static URL warning signs were detected (note: the advisory ML model "
-                "was unavailable and external threat intelligence was not checked). Absence of "
-                "warnings does not guarantee that a website is safe."
+                "was unavailable and external threat intelligence was not checked). Legitimacy is "
+                "not verified — absence of warnings does not guarantee website safety."
             )
         return (
             "No common static URL warning signs were detected and the advisory lexical ML model "
-            "did not flag phishing-like patterns. Still verify the domain carefully, as static "
-            "inspection cannot guarantee website safety."
+            "did not flag phishing-like patterns. Legitimacy is not verified — static inspection "
+            "cannot inspect live page content, domain age, or non-phishing infrastructure threats."
         )
 
     high_count = sum(1 for f in findings if f.severity == "high")
@@ -177,24 +215,26 @@ def _build_overall_summary(
 
     if risk_level == "Very High":
         return (
-            f"Multiple strong suspicious indicators ({len(findings)} static finding(s), "
+            f"Very high-risk warning indicators ({len(findings)} static finding(s), "
             f"including {high_count} high-severity warning(s)) were detected. Treat this URL "
             "with extreme caution and do not enter credentials or sensitive data."
         )
     if risk_level == "High":
         return (
-            f"Significant warning indicators ({len(findings)} static finding(s)) suggest this "
-            "URL warrants careful scrutiny before trusting it."
+            f"High-risk warning indicators ({len(findings)} static finding(s)) suggest this "
+            "URL poses significant deception or credential-phishing signals. Avoid submitting "
+            "credentials or sensitive information."
         )
     if risk_level == "Moderate":
         return (
-            f"Several warning indicators ({len(findings)} static finding(s), including "
+            f"Moderate-risk warning indicators ({len(findings)} static finding(s), including "
             f"{high_count + med_count} medium/high indicator(s)) were identified. Review each "
-            "explanation and verify the true domain before proceeding."
+            "explanation and verify the true registered domain before proceeding."
         )
     return (
-        f"Only minor or contextual static indicator(s) ({len(findings)} finding(s)) were "
-        "detected. Verify the registered domain normally before submitting sensitive details."
+        f"Low apparent warning indicators ({len(findings)} contextual finding(s)) were "
+        "detected. Legitimacy is not verified — confirm the registered domain normally before "
+        "submitting sensitive details."
     )
 
 
@@ -284,6 +324,7 @@ def compute_risk_assessment(
         "~5.4% false-positive rate and ~30.2% false-negative rate on unseen evaluation domains."
     )
 
+    verdict_label, headline = _build_authoritative_verdict(risk_level, findings, ml_band)
     summary = _build_overall_summary(risk_level, findings, ml_assessment, ml_band)
 
     assessment = RiskAssessment(
@@ -291,6 +332,8 @@ def compute_risk_assessment(
         max_score=MAX_RISK_SCORE,
         risk_level=risk_level,
         category_label=category_label,
+        verdict_label=verdict_label,
+        headline=headline,
         summary=summary,
         deterministic_score=deterministic_score,
         ml_score_contribution=applied_ml_points,

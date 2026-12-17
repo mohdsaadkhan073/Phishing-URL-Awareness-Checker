@@ -154,6 +154,8 @@ class RiskAssessment(BaseModel):
     max_score: int = 100
     risk_level: Literal["Low", "Moderate", "High", "Very High"]
     category_label: str
+    verdict_label: Optional[str] = None
+    headline: Optional[str] = None
     summary: str
     deterministic_score: int = Field(..., ge=0, le=100)
     ml_score_contribution: int = Field(..., ge=0, le=15)

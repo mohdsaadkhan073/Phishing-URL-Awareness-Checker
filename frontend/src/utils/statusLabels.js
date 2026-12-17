@@ -7,9 +7,22 @@ export function formatMlShortLabel(mlStatus, mlPrediction) {
   return mlPrediction === 'phishing_like' ? 'Phishing-Like' : 'Benign-Like';
 }
 
-export function formatReputationShortLabel(status) {
+export function formatReputationShortLabel(statusOrRep) {
+  const status =
+    typeof statusOrRep === 'object' && statusOrRep !== null ? statusOrRep.status : statusOrRep;
+  const stats = typeof statusOrRep === 'object' && statusOrRep !== null ? statusOrRep.stats : null;
+
   switch (status) {
     case 'found':
+      if ((stats?.malicious ?? 0) > 0) {
+        return `Flagged Malicious (${stats.malicious})`;
+      }
+      if ((stats?.suspicious ?? 0) > 0) {
+        return `Flagged Suspicious (${stats.suspicious})`;
+      }
+      if (stats) {
+        return '0 Vendor Flags (Unverified)';
+      }
       return 'Report Found';
     case 'not_found':
       return 'No Report Found';
@@ -43,32 +56,60 @@ export function formatUtcTimestamp(isoString) {
   return `${isoString.replace('T', ' ').slice(0, 19)} UTC`;
 }
 
-export function formatRiskPredictionLabel(riskLevel) {
+export function formatRiskPredictionLabel(riskAssessmentOrLevel) {
+  if (
+    typeof riskAssessmentOrLevel === 'object' &&
+    riskAssessmentOrLevel !== null &&
+    typeof riskAssessmentOrLevel.verdict_label === 'string' &&
+    riskAssessmentOrLevel.verdict_label.trim()
+  ) {
+    return riskAssessmentOrLevel.verdict_label;
+  }
+
+  const riskLevel =
+    typeof riskAssessmentOrLevel === 'object' && riskAssessmentOrLevel !== null
+      ? riskAssessmentOrLevel.risk_level
+      : riskAssessmentOrLevel;
+
   switch (riskLevel) {
     case 'Low':
-      return 'Prediction: Safe';
+      return 'Low Risk Signals — Unverified';
     case 'Moderate':
-      return 'Prediction: Caution';
+      return 'Moderate Risk';
     case 'High':
-      return 'Prediction: Suspicious';
+      return 'High Risk';
     case 'Very High':
-      return 'Prediction: High Risk';
+      return 'Very High Risk';
     default:
-      return 'Prediction: Unknown';
+      return 'Assessment Unverified';
   }
 }
 
-export function getOverallVerdictHeading(riskLevel) {
+export function getOverallVerdictHeading(riskAssessmentOrLevel) {
+  if (
+    typeof riskAssessmentOrLevel === 'object' &&
+    riskAssessmentOrLevel !== null &&
+    typeof riskAssessmentOrLevel.headline === 'string' &&
+    riskAssessmentOrLevel.headline.trim()
+  ) {
+    return riskAssessmentOrLevel.headline;
+  }
+
+  const riskLevel =
+    typeof riskAssessmentOrLevel === 'object' && riskAssessmentOrLevel !== null
+      ? riskAssessmentOrLevel.risk_level
+      : riskAssessmentOrLevel;
+
   switch (riskLevel) {
     case 'Low':
-      return 'No significant warning signs detected.';
+      return 'No static warning indicators detected — legitimacy unverified.';
     case 'Moderate':
-      return 'Moderate warning signs detected.';
+      return 'Moderate-risk warning indicators detected — verify before trusting.';
     case 'High':
-      return 'Potentially risky URL.';
+      return 'High-risk warning indicators detected — avoid sharing sensitive data.';
     case 'Very High':
-      return 'High-risk URL warning signs detected.';
+      return 'Very high-risk warning indicators detected — do not enter credentials.';
     default:
-      return 'URL analysis completed.';
+      return 'URL analysis completed — legitimacy unverified.';
   }
 }

@@ -343,3 +343,37 @@ class TestPhase2APIIntegration:
         explained = explain_ml_assessment(nan_ml, assessment.ml_score_contribution)
         assert explained.status == "unavailable"
         assert explained.score_contribution == 0
+
+    def test_zero_finding_unverified_and_high_risk_consistency_via_api(self):
+        client = TestClient(app)
+
+        # Unverified zero-finding URL must NEVER claim "Safe" or verified legitimacy.
+        unverified_resp = client.post("/api/analyze", json={"url": "https://bad-c2.com"})
+        assert unverified_resp.status_code == 200
+        unverified = unverified_resp.json()["risk_assessment"]
+        assert unverified["score"] == 0
+        assert unverified["risk_level"] == "Low"
+        assert unverified["verdict_label"] == "Low Risk Signals — Unverified"
+        assert "unverified" in unverified["headline"].lower()
+        assert "safe" not in unverified["verdict_label"].lower()
+        assert "legitimacy is not verified" in unverified["summary"].lower()
+
+        # High-risk URL must communicate High Risk consistently across category, verdict, headline, summary.
+        high_resp = client.post(
+            "/api/analyze",
+            json={"url": "http://paypal-secure-login-verify.xyz/account"},
+        )
+        assert high_resp.status_code == 200
+        high_data = high_resp.json()
+        high_ra = high_data["risk_assessment"]
+        assert high_ra["score"] == 55
+        assert high_ra["risk_level"] == "High"
+        assert high_ra["category_label"] == "High risk"
+        assert high_ra["verdict_label"] == "High Risk"
+        assert "high-risk" in high_ra["headline"].lower()
+        assert "high-risk" in high_ra["summary"].lower()
+        assert any(
+            "login, secure, verify" in exp["what_was_detected"]
+            for exp in high_data["explanations"]
+            if exp["rule_id"] == "POTENTIAL_BRAND_IMPERSONATION"
+        )

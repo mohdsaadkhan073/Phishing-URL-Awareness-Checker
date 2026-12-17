@@ -42,6 +42,7 @@ def compute_config_fingerprint(
 ) -> str:
     """Compute a deterministic digest of active analyzer config + ML version."""
     payload = {
+        "analysis_engine_version": "1.3.0",
         "unusually_long_threshold": config.unusually_long_threshold,
         "extremely_long_threshold": config.extremely_long_threshold,
         "multiple_subdomain_threshold": config.multiple_subdomain_threshold,

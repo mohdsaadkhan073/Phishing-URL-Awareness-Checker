@@ -235,3 +235,35 @@ class TestGeneralizationAndConfigurability:
         )
         assert "SUSPICIOUS_PATH_OR_QUERY" in same_domain_sso
         assert same_domain_sso["SUSPICIOUS_PATH_OR_QUERY"].severity == "low"
+
+    def test_subdomain_compound_brand_lures_detected(self):
+        for url, expected_token in (
+            ("http://paypalaccount.example.com/login", "paypalaccount"),
+            ("http://loginpaypal.example.com/verify", "loginpaypal"),
+        ):
+            findings = _findings_by_id(url)
+            assert "POTENTIAL_BRAND_IMPERSONATION" in findings
+            f = findings["POTENTIAL_BRAND_IMPERSONATION"]
+            assert f.severity == "high"
+            assert f.evidence["location"] == "subdomain"
+            assert f.evidence["match_type"] == "compound_lure"
+            assert f.evidence["matched_token"] == expected_token
+
+    def test_concatenated_hostname_security_lure_detected(self):
+        findings = _findings_by_id("https://secureverify.example.net/portal")
+        assert "HOSTNAME_SECURITY_LURE" in findings
+        lures = findings["HOSTNAME_SECURITY_LURE"].evidence["matched_lure_tokens"]
+        assert "secure" in lures
+        assert "verify" in lures
+
+    def test_non_lure_multiword_brand_subdomain_not_escalated_to_high(self):
+        findings = _findings_by_id("https://apple-picking.example.org/recipes")
+        assert "POTENTIAL_BRAND_IMPERSONATION" in findings
+        assert findings["POTENTIAL_BRAND_IMPERSONATION"].severity == "medium"
+
+    def test_brand_impersonation_retains_cooccurring_lure_tokens_in_evidence(self):
+        findings = _findings_by_id("http://paypal-secure-login-verify.xyz/account")
+        assert "POTENTIAL_BRAND_IMPERSONATION" in findings
+        assert findings["POTENTIAL_BRAND_IMPERSONATION"].evidence.get(
+            "matched_lure_tokens"
+        ) == ["login", "secure", "verify"]

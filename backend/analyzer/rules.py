@@ -368,6 +368,26 @@ def _match_brand_token(
     return None
 
 
+def _match_compound_brand_lure(
+    token: str, brand: str, lure_tokens: set[str]
+) -> bool:
+    """Match unhyphenated compound tokens combining a brand name with a security lure term."""
+    if len(brand) < 3 or not token or token == brand:
+        return False
+    remainder: str | None = None
+    if token.startswith(brand):
+        remainder = token[len(brand) :]
+    elif token.endswith(brand):
+        remainder = token[: -len(brand)]
+    else:
+        return False
+    if not remainder:
+        return False
+    if remainder in lure_tokens:
+        return True
+    return len(brand) >= 4 and len(remainder) >= 4 and any(lure in remainder for lure in lure_tokens)
+
+
 def rule_brand_impersonation(
     ctx: URLAnalysisContext, config: AnalyzerConfig
 ) -> list[Finding]:
@@ -377,9 +397,25 @@ def rule_brand_impersonation(
 
     registered_domain, subdomain_tokens, sld_tokens = _extract_hostname_tokens(ctx)
     sld = sld_tokens[0] if len(sld_tokens) == 1 else "".join(sld_tokens)
-    has_lure_in_host = any(
-        tok in config.security_lure_tokens for tok in (subdomain_tokens + sld_tokens)
+    matched_lure_tokens = sorted(
+        {tok for tok in (subdomain_tokens + sld_tokens) if tok in config.security_lure_tokens}
     )
+    has_lure_in_host = bool(matched_lure_tokens)
+
+    path_lower = ctx.parsed.path.lower()
+    path_tokens = [tok for tok in _TOKEN_SPLIT_RE.split(path_lower.strip("/")) if tok]
+    has_lure_in_path = any(
+        kw in path_tokens or (("-" in kw) and kw in path_lower)
+        for kw in config.path_context_keywords
+    )
+
+    subdomain_label_token_counts: list[tuple[list[str], int]] = []
+    if ctx.parsed.subdomain:
+        for lbl in ctx.parsed.subdomain.split("."):
+            if not lbl or lbl == "www":
+                continue
+            lbl_toks = [t for t in _TOKEN_SPLIT_RE.split(lbl.lower()) if t]
+            subdomain_label_token_counts.append((lbl_toks, len(lbl_toks)))
 
     best_candidate: tuple[int, Finding] | None = None
 
@@ -387,38 +423,75 @@ def rule_brand_impersonation(
         if registered_domain in official_domains:
             continue
 
-        for token in subdomain_tokens:
-            match = _match_brand_token(token, brand, allow_fuzzy=True)
-            if match:
-                match_type, distance = match
-                severity = "high" if (match_type == "exact" or has_lure_in_host) else "medium"
-                priority = 3 if severity == "high" else 2
-                finding = Finding(
-                    rule_id="POTENTIAL_BRAND_IMPERSONATION",
-                    title="Potential brand impersonation pattern in subdomain",
-                    category="brand_impersonation",
-                    severity=severity,
-                    description=(
-                        f"The subdomain contains '{token}', which resembles the brand '{brand}', "
-                        f"while the actual registered domain is '{registered_domain}'. "
-                        "Placing a recognizable brand name in a subdomain of an unrelated domain "
-                        "is a common deceptive tactic."
-                    ),
-                    recommendation=(
-                        f"Verify whether '{registered_domain}' is officially affiliated with "
-                        f"'{brand}', or navigate directly to the brand's official website."
-                    ),
-                    evidence={
+        for lbl_toks, lbl_tok_count in subdomain_label_token_counts:
+            for token in lbl_toks:
+                match = _match_brand_token(token, brand, allow_fuzzy=True)
+                if match:
+                    match_type, distance = match
+                    is_standalone_label = lbl_tok_count == 1
+                    is_high = (
+                        has_lure_in_host
+                        or has_lure_in_path
+                        or (match_type == "exact" and is_standalone_label)
+                    )
+                    severity = "high" if is_high else "medium"
+                    priority = 3 if severity == "high" else 2
+                    evidence: dict[str, object] = {
                         "matched_brand": brand,
                         "matched_token": token,
                         "location": "subdomain",
                         "match_type": match_type,
                         "edit_distance": distance,
                         "registered_domain": registered_domain,
-                    },
-                )
-                if best_candidate is None or priority > best_candidate[0]:
-                    best_candidate = (priority, finding)
+                    }
+                    if matched_lure_tokens:
+                        evidence["matched_lure_tokens"] = matched_lure_tokens
+                    finding = Finding(
+                        rule_id="POTENTIAL_BRAND_IMPERSONATION",
+                        title="Potential brand impersonation pattern in subdomain",
+                        category="brand_impersonation",
+                        severity=severity,
+                        description=(
+                            f"The subdomain contains '{token}', which resembles the brand '{brand}', "
+                            f"while the actual registered domain is '{registered_domain}'. "
+                            "Placing a recognizable brand name in a subdomain of an unrelated domain "
+                            "is a common deceptive tactic."
+                        ),
+                        recommendation=(
+                            f"Verify whether '{registered_domain}' is officially affiliated with "
+                            f"'{brand}', or navigate directly to the brand's official website."
+                        ),
+                        evidence=evidence,
+                    )
+                    if best_candidate is None or priority > best_candidate[0]:
+                        best_candidate = (priority, finding)
+                elif _match_compound_brand_lure(token, brand, config.security_lure_tokens):
+                    evidence = {
+                        "matched_brand": brand,
+                        "matched_token": token,
+                        "location": "subdomain",
+                        "match_type": "compound_lure",
+                        "registered_domain": registered_domain,
+                    }
+                    if matched_lure_tokens:
+                        evidence["matched_lure_tokens"] = matched_lure_tokens
+                    finding = Finding(
+                        rule_id="POTENTIAL_BRAND_IMPERSONATION",
+                        title="Brand name combined with account/security wording in subdomain",
+                        category="brand_impersonation",
+                        severity="high",
+                        description=(
+                            f"The subdomain token '{token}' combines '{brand}' with account or "
+                            f"security wording while the actual registered domain is '{registered_domain}'."
+                        ),
+                        recommendation=(
+                            "Access account or login pages through an official website or trusted "
+                            "bookmark rather than this domain."
+                        ),
+                        evidence=evidence,
+                    )
+                    if best_candidate is None or 3 > best_candidate[0]:
+                        best_candidate = (3, finding)
 
         for token in sld_tokens:
             match = _match_brand_token(token, brand, allow_fuzzy=True)
@@ -432,6 +505,16 @@ def rule_brand_impersonation(
                         else "medium"
                     )
                     priority = 3 if severity == "high" else 2
+                    evidence = {
+                        "matched_brand": brand,
+                        "matched_token": token,
+                        "location": "registered_domain",
+                        "match_type": match_type,
+                        "edit_distance": distance,
+                        "registered_domain": registered_domain,
+                    }
+                    if matched_lure_tokens:
+                        evidence["matched_lure_tokens"] = matched_lure_tokens
                     finding = Finding(
                         rule_id="POTENTIAL_BRAND_IMPERSONATION",
                         title="Potential lookalike or brand-related registered domain",
@@ -447,44 +530,40 @@ def rule_brand_impersonation(
                             f"Check the spelling of '{registered_domain}' carefully and confirm "
                             "it through an official channel before signing in."
                         ),
-                        evidence={
-                            "matched_brand": brand,
-                            "matched_token": token,
-                            "location": "registered_domain",
-                            "match_type": match_type,
-                            "edit_distance": distance,
-                            "registered_domain": registered_domain,
-                        },
+                        evidence=evidence,
                     )
                     if best_candidate is None or priority > best_candidate[0]:
                         best_candidate = (priority, finding)
 
-        if len(sld_tokens) == 1 and len(brand) >= 4 and brand in sld and sld != brand:
-            remainder = sld.replace(brand, "", 1)
-            if any(lure in remainder for lure in config.security_lure_tokens):
-                finding = Finding(
-                    rule_id="POTENTIAL_BRAND_IMPERSONATION",
-                    title="Brand name combined with account/security wording in domain",
-                    category="brand_impersonation",
-                    severity="high",
-                    description=(
-                        f"The registered domain '{registered_domain}' combines '{brand}' with "
-                        "account or security-related wording while not matching known official "
-                        "domains for that brand."
-                    ),
-                    recommendation=(
-                        "Access account or login pages through an official website or trusted "
-                        "bookmark rather than this domain."
-                    ),
-                    evidence={
-                        "matched_brand": brand,
-                        "location": "registered_domain",
-                        "match_type": "compound_lure",
-                        "registered_domain": registered_domain,
-                    },
-                )
-                if best_candidate is None or 3 > best_candidate[0]:
-                    best_candidate = (3, finding)
+        if len(sld_tokens) == 1 and _match_compound_brand_lure(
+            sld, brand, config.security_lure_tokens
+        ):
+            evidence = {
+                "matched_brand": brand,
+                "location": "registered_domain",
+                "match_type": "compound_lure",
+                "registered_domain": registered_domain,
+            }
+            if matched_lure_tokens:
+                evidence["matched_lure_tokens"] = matched_lure_tokens
+            finding = Finding(
+                rule_id="POTENTIAL_BRAND_IMPERSONATION",
+                title="Brand name combined with account/security wording in domain",
+                category="brand_impersonation",
+                severity="high",
+                description=(
+                    f"The registered domain '{registered_domain}' combines '{brand}' with "
+                    "account or security-related wording while not matching known official "
+                    "domains for that brand."
+                ),
+                recommendation=(
+                    "Access account or login pages through an official website or trusted "
+                    "bookmark rather than this domain."
+                ),
+                evidence=evidence,
+            )
+            if best_candidate is None or 3 > best_candidate[0]:
+                best_candidate = (3, finding)
 
     return [best_candidate[1]] if best_candidate else []
 
@@ -497,9 +576,24 @@ def rule_hostname_security_lure(
         return []
 
     registered_domain, subdomain_tokens, sld_tokens = _extract_hostname_tokens(ctx)
-    matched_lures = sorted(
-        {tok for tok in (subdomain_tokens + sld_tokens) if tok in config.security_lure_tokens}
-    )
+    all_tokens = subdomain_tokens + sld_tokens
+    lures_found: set[str] = {
+        tok for tok in all_tokens if tok in config.security_lure_tokens
+    }
+    # Also detect concatenated two-lure tokens (e.g. 'secureverify', 'accountlogin').
+    lure_candidates = [lure for lure in config.security_lure_tokens if len(lure) >= 4]
+    for tok in all_tokens:
+        if tok in config.security_lure_tokens or len(tok) < 8:
+            continue
+        for first in lure_candidates:
+            if tok.startswith(first):
+                rest = tok[len(first) :]
+                if rest != first and rest in lure_candidates:
+                    lures_found.add(first)
+                    lures_found.add(rest)
+                    break
+
+    matched_lures = sorted(lures_found)
     if len(matched_lures) < config.hostname_lure_threshold:
         return []
 

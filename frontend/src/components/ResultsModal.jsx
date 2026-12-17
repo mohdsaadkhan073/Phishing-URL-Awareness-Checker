@@ -209,7 +209,9 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
   const tone = getRiskTokenKey(risk.risk_level);
   const pct = Math.max(0, Math.min(100, Math.round((risk.score / risk.max_score) * 100)));
   const cacheStatus = analysis.cache?.status || 'miss';
-  const verdict = getOverallVerdictHeading(risk.risk_level);
+  const verdict = getOverallVerdictHeading(risk);
+  const vtMaliciousCount =
+    analysis.reputation?.status === 'found' ? (analysis.reputation.stats?.malicious ?? 0) : 0;
 
   function handleTabKeyDown(event, index) {
     let nextIndex = null;
@@ -336,7 +338,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                   </div>
                   <div className="overview-badge-group">
                     <span className={`risk-badge risk-badge--${tone}`}>
-                      <span>{formatRiskPredictionLabel(risk.risk_level)}</span>
+                      <span>{formatRiskPredictionLabel(risk)}</span>
                     </span>
                     <TooltipHint
                       text={risk.uncertainty_note}
@@ -379,6 +381,13 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                 </div>
 
                 <p className="risk-summary">{risk.summary}</p>
+                {vtMaliciousCount > 0 && (
+                  <p className="risk-summary">
+                    <strong>External Threat Intelligence Alert:</strong> VirusTotal reported{' '}
+                    {vtMaliciousCount} security vendor(s) flagging this URL as malicious. Treat with
+                    high caution regardless of local static score.
+                  </p>
+                )}
               </section>
 
               <div className="summary-meta-grid">
@@ -394,7 +403,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                 <div className="metric-box">
                   <span className="metric-label">VirusTotal Reputation</span>
                   <span className="metric-value">
-                    {formatReputationShortLabel(analysis.reputation.status)}
+                    {formatReputationShortLabel(analysis.reputation)}
                   </span>
                 </div>
                 <div className="metric-box">
@@ -426,8 +435,8 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                     <div className="overview-clean-note">
                       <CheckCircle2 size={18} className="tone-low" aria-hidden="true" />
                       <span>
-                        No static warning rules were triggered. Remember that low warning scores do
-                        not prove a destination is safe.
+                        No static warning rules were triggered. Legitimacy is not verified — low
+                        local scores do not guarantee a website is safe.
                       </span>
                     </div>
                   ) : (

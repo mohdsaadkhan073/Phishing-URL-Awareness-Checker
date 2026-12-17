@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import MlAssessmentCard from './components/MlAssessmentCard';
 import ReputationCard from './components/ReputationCard';
+import ResultSummaryCard from './components/ResultSummaryCard';
 import { buildPdfFilename, generateAnalysisPdfBlob } from './utils/pdfReport';
 
 function makeMockAnalyzeResponse(overrides = {}) {
@@ -212,8 +213,11 @@ describe('ThreatScan Frontend Dashboard', () => {
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('ThreatScan Detailed Report')).toBeInTheDocument();
-    expect(screen.getAllByText('Potentially risky URL.').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Prediction: Suspicious').length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText('High-risk warning indicators detected — avoid sharing sensitive data.')
+        .length
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('High Risk').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Newly Analyzed').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: /download pdf report/i })).toBeInTheDocument();
 
@@ -592,7 +596,7 @@ describe('ThreatScan Frontend Dashboard', () => {
     const text = await blob.text();
     expect(text.startsWith('%PDF-1.4')).toBe(true);
     expect(text).toContain('ThreatScan');
-    expect(text).toContain('Prediction: Suspicious');
+    expect(text).toContain('High Risk');
     expect(text).toContain('POTENTIAL_BRAND_IMPERSONATION');
     expect(text).toContain('1.000 1.000 1.000 rg'); // Clean white page background
     expect(text).toContain('0.831 0.859 0.816 RG'); // Clean card borders
@@ -600,5 +604,34 @@ describe('ThreatScan Frontend Dashboard', () => {
     expect(text).toContain('/Subtype /Link'); // Clickable Quick-Jump links
     expect(text).toContain('xref');
     expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+
+  it('never displays definitive Safe labels for zero-finding unverified URLs', () => {
+    const cleanSample = makeMockAnalyzeResponse({
+      url: 'https://bad-c2.com',
+      total_findings: 0,
+      findings: [],
+      explanations: [],
+      risk_assessment: {
+        score: 0,
+        max_score: 100,
+        risk_level: 'Low',
+        category_label: 'Low apparent risk',
+        verdict_label: 'Low Risk Signals — Unverified',
+        headline: 'No static warning indicators detected — legitimacy unverified.',
+        summary: 'No common static URL warning signs were detected. Legitimacy is not verified.',
+        deterministic_score: 0,
+        ml_score_contribution: 0,
+        ml_signal_status: 'available',
+        scoring_basis: { groups: [], ml_band: 'benign_like_clear', explanation: 'No findings.' },
+        uncertainty_note: 'Heuristic warning score is not a guarantee of safety.',
+      },
+    });
+    render(<ResultSummaryCard analysis={cleanSample} onOpenDetails={() => {}} />);
+    expect(screen.getByText('Low Risk Signals — Unverified')).toBeInTheDocument();
+    expect(
+      screen.getByText('No static warning indicators detected — legitimacy unverified.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/prediction:\s*safe/i)).not.toBeInTheDocument();
   });
 });

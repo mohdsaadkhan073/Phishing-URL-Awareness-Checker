@@ -56,7 +56,7 @@ export default function RiskAssessmentCard({
           <div className="overview-badge-group">
             <span className={`risk-badge risk-badge--${tone}`}>
               <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
-              <span>{formatRiskPredictionLabel(riskAssessment.risk_level)}</span>
+              <span>{formatRiskPredictionLabel(riskAssessment)}</span>
             </span>
             <TooltipHint
               text={riskAssessment.scoring_basis?.explanation}

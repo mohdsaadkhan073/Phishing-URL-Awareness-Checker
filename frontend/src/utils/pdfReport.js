@@ -314,9 +314,9 @@ function buildInteractiveWhitePdf(analysis) {
     })
   );
 
-  // Severity-colored Prediction Badge pill top-right
-  const predText = formatRiskPredictionLabel(risk.risk_level);
-  const badgeW = Math.max(122, predText.length * 5.6 + 18);
+  // Severity-colored Verdict Badge pill top-right
+  const predText = sanitizePdfAscii(formatRiskPredictionLabel(risk));
+  const badgeW = Math.max(122, predText.length * 5.1 + 18);
   const badgeX = MARGIN_X + CONTENT_W - badgeW - 14;
   const badgeY = curPage.y - 35;
   curPage.cmds.push(
@@ -400,13 +400,13 @@ function buildInteractiveWhitePdf(analysis) {
   // --- Section 1: Overview ---
   const overviewItems = [
     { type: 'eyebrow', text: '01 / OVERALL ASSESSMENT', gap: 12 },
-    { type: 'heading', text: getOverallVerdictHeading(risk.risk_level), gap: 17 },
+    { type: 'heading', text: getOverallVerdictHeading(risk), gap: 17 },
     { type: 'meter', gap: 20 },
     ...wrapText(risk.summary, 80).map((t) => ({ text: t, color: C.textPrimary, gap: 13.5 })),
     { type: 'spacer', gap: 4 },
     { type: 'divider', gap: 10 },
     {
-      text: `Category: ${risk.category_label}   |   ML: ${formatMlShortLabel(ml.status, ml.prediction)}   |   Reputation: ${formatReputationShortLabel(rep.status)}`,
+      text: `Category: ${risk.category_label}   |   ML: ${formatMlShortLabel(ml.status, ml.prediction)}   |   Reputation: ${formatReputationShortLabel(rep)}`,
       color: C.textSecondary,
       gap: 13.5,
     },

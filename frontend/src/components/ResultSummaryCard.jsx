@@ -43,7 +43,9 @@ export default function ResultSummaryCard({ analysis, onOpenDetails }) {
   const tone = getRiskTokenKey(risk.risk_level);
   const pct = Math.max(0, Math.min(100, Math.round((risk.score / risk.max_score) * 100)));
   const cacheStatus = analysis.cache?.status || 'miss';
-  const verdict = getOverallVerdictHeading(risk.risk_level);
+  const verdict = getOverallVerdictHeading(risk);
+  const vtMaliciousCount =
+    analysis.reputation?.status === 'found' ? (analysis.reputation.stats?.malicious ?? 0) : 0;
 
   return (
     <section
@@ -55,7 +57,7 @@ export default function ResultSummaryCard({ analysis, onOpenDetails }) {
           <div className="summary-badges-row">
             <span className={`risk-badge risk-badge--${tone}`}>
               <RiskIcon riskLevel={risk.risk_level} />
-              <span>{formatRiskPredictionLabel(risk.risk_level)}</span>
+              <span>{formatRiskPredictionLabel(risk)}</span>
             </span>
             <span
               className={`cache-pill ${cacheStatus === 'hit' ? 'cache-pill--hit' : 'cache-pill--miss'}`}
@@ -92,6 +94,13 @@ export default function ResultSummaryCard({ analysis, onOpenDetails }) {
       </div>
 
       <p className="risk-summary">{risk.summary}</p>
+      {vtMaliciousCount > 0 && (
+        <p className="risk-summary">
+          <strong>External Threat Intelligence Alert:</strong> VirusTotal reported{' '}
+          {vtMaliciousCount} security vendor(s) flagging this URL as malicious. Treat with high
+          caution regardless of local static score.
+        </p>
+      )}
 
       <div className="summary-meta-grid">
         <div className="metric-box">
@@ -113,7 +122,7 @@ export default function ResultSummaryCard({ analysis, onOpenDetails }) {
           <span className="metric-label">External Reputation</span>
           <span className="metric-value">
             <Globe size={13} aria-hidden="true" />{' '}
-            {formatReputationShortLabel(analysis.reputation.status)}
+            {formatReputationShortLabel(analysis.reputation)}
           </span>
         </div>
       </div>

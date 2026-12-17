@@ -129,19 +129,28 @@ def _build_brand_impersonation_explanation(
 ) -> ExplanationItem:
     ev = finding.evidence or {}
     brand = ev.get("matched_brand")
+    matched_token = ev.get("matched_token")
     reg = ev.get("registered_domain")
     location = ev.get("location", "hostname")
     match_type = ev.get("match_type", "similar")
+    lure_tokens = ev.get("matched_lure_tokens") or []
     brand_clause = f"'{brand}'" if brand else "a recognized brand"
+    token_clause = f" ('{matched_token}')" if matched_token and matched_token != brand else ""
     reg_clause = f"'{reg}'" if reg else "an unrelated domain"
     loc_text = "subdomain" if location == "subdomain" else "domain name"
+    lure_clause = (
+        f" alongside security/account terms ({', '.join(lure_tokens)})"
+        if lure_tokens
+        else ""
+    )
     return ExplanationItem(
         rule_id=finding.rule_id,
         title=f"Possible {brand or 'brand'} lookalike wording in {loc_text}",
         importance=finding.severity,
         what_was_detected=(
-            f"The {loc_text} contains wording resembling {brand_clause} ({match_type.replace('_', ' ')}), "
-            f"while the actual registered domain is {reg_clause}."
+            f"The {loc_text} contains wording resembling {brand_clause}{token_clause} "
+            f"({match_type.replace('_', ' ')}){lure_clause}, while the actual registered "
+            f"domain is {reg_clause}."
         ),
         why_suspicious=(
             "Phishing links frequently place familiar brand names inside subdomains or use slight "
