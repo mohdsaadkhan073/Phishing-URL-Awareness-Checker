@@ -382,11 +382,23 @@ describe('ThreatScan Frontend Dashboard', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
+    // Clear history confirmation modal -> Cancel closes modal without clearing
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(records.length).toBe(1);
+
     // Clear history confirmation modal -> confirm
     fireEvent.click(screen.getByRole('button', { name: /clear history/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /confirm clear all/i }));
     expect(await screen.findByText(/history cleared/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   it('preserves user input and displays accessible alert when backend fails', async () => {
@@ -582,6 +594,10 @@ describe('ThreatScan Frontend Dashboard', () => {
     expect(text).toContain('ThreatScan');
     expect(text).toContain('Prediction: Suspicious');
     expect(text).toContain('POTENTIAL_BRAND_IMPERSONATION');
+    expect(text).toContain('1.000 1.000 1.000 rg'); // Clean white page background
+    expect(text).toContain('0.831 0.859 0.816 RG'); // Clean card borders
+    expect(text).toContain('/Outlines'); // Interactive bookmark sidebar
+    expect(text).toContain('/Subtype /Link'); // Clickable Quick-Jump links
     expect(text).toContain('xref');
     expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
   });

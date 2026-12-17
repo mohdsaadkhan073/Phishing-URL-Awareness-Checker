@@ -72,9 +72,16 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
   const tabRefs = useRef({});
   const closeTimerRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const renderedRef = useRef(isOpen);
+  const isClosingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
 
-  const triggerClose = useCallback(() => {
-    if (isClosing) {
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const startClose = useCallback((notifyParent) => {
+    if (isClosingRef.current || !renderedRef.current) {
       return;
     }
     const reduced =
@@ -83,20 +90,29 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (reduced) {
-      setRendered(false);
+      isClosingRef.current = false;
+      renderedRef.current = false;
       setIsClosing(false);
-      onClose();
+      setRendered(false);
+      if (notifyParent && onCloseRef.current) {
+        onCloseRef.current();
+      }
       return;
     }
 
+    isClosingRef.current = true;
     setIsClosing(true);
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
-      setRendered(false);
+      isClosingRef.current = false;
+      renderedRef.current = false;
       setIsClosing(false);
-      onClose();
+      setRendered(false);
+      if (notifyParent && onCloseRef.current) {
+        onCloseRef.current();
+      }
     }, CLOSE_ANIMATION_MS);
-  }, [isClosing, onClose]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -105,14 +121,23 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
         closeTimerRef.current = null;
       }
       const frame = window.requestAnimationFrame(() => {
+        isClosingRef.current = false;
+        renderedRef.current = true;
         setActiveTab('overview');
-        setRendered(true);
         setIsClosing(false);
+        setRendered(true);
       });
       return () => window.cancelAnimationFrame(frame);
     }
+
+    if (renderedRef.current && !isClosingRef.current) {
+      const closeFrame = window.requestAnimationFrame(() => {
+        startClose(false);
+      });
+      return () => window.cancelAnimationFrame(closeFrame);
+    }
     return undefined;
-  }, [isOpen]);
+  }, [isOpen, startClose]);
 
   useEffect(() => {
     if (!rendered) {
@@ -132,7 +157,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        triggerClose();
+        startClose(true);
         return;
       }
 
@@ -166,7 +191,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
         target.focus();
       }
     };
-  }, [rendered, triggerClose]);
+  }, [rendered, startClose]);
 
   useEffect(() => {
     return () => {
@@ -214,7 +239,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
       className={`modal-backdrop ${isClosing ? 'modal-backdrop--closing' : 'modal-backdrop--open'}`}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          triggerClose();
+          startClose(true);
         }
       }}
     >
@@ -252,7 +277,7 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
               ref={closeButtonRef}
               type="button"
               className="icon-btn modal-close"
-              onClick={triggerClose}
+              onClick={() => startClose(true)}
               aria-label="Close detailed report"
             >
               <X size={18} aria-hidden="true" />
