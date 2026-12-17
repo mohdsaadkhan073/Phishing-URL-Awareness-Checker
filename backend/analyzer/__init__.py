@@ -11,6 +11,7 @@ from .explanations import (
     build_explanations,
     build_recommendations,
     explain_ml_assessment,
+    explain_reputation,
 )
 from .models import (
     AnalyzeRequest,
@@ -21,6 +22,7 @@ from .models import (
     MLAssessment,
     MLExplanation,
     ParsedURL,
+    ReputationStats,
     ReputationStatus,
     RiskAssessment,
     ScoringBasis,
@@ -58,6 +60,7 @@ __all__ = [
     "MLAssessment",
     "MLExplanation",
     "ParsedURL",
+    "ReputationStats",
     "ReputationStatus",
     "RiskAssessment",
     "ScoringBasis",
@@ -70,6 +73,7 @@ __all__ = [
     "classify_risk_score",
     "compute_risk_assessment",
     "explain_ml_assessment",
+    "explain_reputation",
     "extract_registered_domain",
     "get_default_config",
     "load_analyzer_config",

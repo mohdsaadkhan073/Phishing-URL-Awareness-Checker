@@ -16,6 +16,14 @@ class AnalyzeRequest(BaseModel):
         max_length=MAX_REQUEST_URL_CHARS,
         description="The HTTP or HTTPS URL submitted for static analysis.",
     )
+    include_reputation: bool = Field(
+        default=False,
+        description=(
+            "Explicit opt-in flag to check external URL reputation via VirusTotal. "
+            "When true, the sanitized URL identifier is sent to VirusTotal for a "
+            "read-only existing-report lookup (no new scan submission is performed)."
+        ),
+    )
 
     @field_validator("url")
     @classmethod
@@ -60,13 +68,46 @@ class Finding(BaseModel):
     evidence: Optional[dict[str, Any]] = None
 
 
-class ReputationStatus(BaseModel):
-    """Placeholder reputation object until Phase 3 threat intelligence integration."""
+class ReputationStats(BaseModel):
+    """Aggregated third-party engine verdict counts returned by VirusTotal."""
 
-    status: Literal["not_checked"] = "not_checked"
-    message: str = (
-        "External threat intelligence check was not performed during static analysis."
+    malicious: int = 0
+    suspicious: int = 0
+    harmless: int = 0
+    undetected: int = 0
+    timeout: int = 0
+    total_engines: int = 0
+
+
+class ReputationStatus(BaseModel):
+    """External threat-intelligence lookup status and plain-language explanation."""
+
+    status: Literal[
+        "not_requested",
+        "not_configured",
+        "skipped_sensitive_url",
+        "found",
+        "not_found",
+        "rate_limited",
+        "timeout",
+        "unavailable",
+        "error",
+        "not_checked",
+    ] = "not_requested"
+    provider: Optional[str] = "virustotal"
+    checked: bool = False
+    cached: bool = False
+    stats: Optional[ReputationStats] = None
+    last_analysis_date: Optional[int] = None
+    last_analysis_utc: Optional[str] = None
+    summary: str = (
+        "External threat intelligence check was not requested."
     )
+    interpretation: str = (
+        "Reputation lookup is opt-in to protect potentially sensitive URLs. "
+        "Enable external checking only when you consent to sharing the URL identifier."
+    )
+    message: str = "External reputation lookup was not requested."
 
 
 class MLAssessment(BaseModel):

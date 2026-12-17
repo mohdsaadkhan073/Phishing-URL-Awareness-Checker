@@ -72,7 +72,7 @@ DEFAULT_GROUP_CAPS: dict[str, int] = {
     "host_identity_authority": 35,
     "url_length_and_path": 20,
     "transport_security": 5,
-    "other": 15,
+    "other": 10,
 }
 
 GROUP_LABELS: dict[str, str] = {
@@ -246,7 +246,21 @@ def compute_risk_assessment(
         )
 
     ml_points, ml_status, ml_band = _evaluate_ml_contribution(ml_assessment, active_config)
+    # Enforce global 100-point ceiling on deterministic_score as well (for custom configs)
+    # and cap applied ML points so deterministic_score + ml_score_contribution == score.
+    if deterministic_score > MAX_RISK_SCORE:
+        scale_excess = deterministic_score - MAX_RISK_SCORE
+        deterministic_score = MAX_RISK_SCORE
+        # Trim excess from the last attributed rule(s) to preserve exact sum consistency
+        for rule_key in list(per_rule_points.keys())[::-1]:
+            if scale_excess <= 0:
+                break
+            deduct = min(per_rule_points[rule_key], scale_excess)
+            per_rule_points[rule_key] -= deduct
+            scale_excess -= deduct
+
     total_score = min(MAX_RISK_SCORE, deterministic_score + ml_points)
+    applied_ml_points = total_score - deterministic_score
     risk_level, category_label = classify_risk_score(total_score)
 
     basis = ScoringBasis(
@@ -262,9 +276,9 @@ def compute_risk_assessment(
 
     uncertainty_note = (
         "This heuristic warning score is not a probability of phishing or a guarantee of safety. "
-        "Static analysis does not inspect live webpage content, domain age, or external threat "
-        "intelligence (not checked here), and the offline ML classifier has an observed ~5.4% "
-        "false-positive rate and ~30.2% false-negative rate on unseen evaluation domains."
+        "Static analysis does not inspect live webpage content or domain age (any external "
+        "reputation check is reported separately), and the offline ML classifier has an observed "
+        "~5.4% false-positive rate and ~30.2% false-negative rate on unseen evaluation domains."
     )
 
     summary = _build_overall_summary(risk_level, findings, ml_assessment, ml_band)
@@ -276,7 +290,7 @@ def compute_risk_assessment(
         category_label=category_label,
         summary=summary,
         deterministic_score=deterministic_score,
-        ml_score_contribution=ml_points,
+        ml_score_contribution=applied_ml_points,
         ml_signal_status=ml_status,
         scoring_basis=basis,
         uncertainty_note=uncertainty_note,

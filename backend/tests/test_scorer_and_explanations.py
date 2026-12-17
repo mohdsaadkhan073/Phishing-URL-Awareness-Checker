@@ -107,6 +107,27 @@ class TestDeterministicRiskScoring:
         assert assessment.risk_level == "Very High"
         assert sum(per_rule.values()) == 77
 
+    def test_all_five_groups_maxed_plus_ml_maintains_score_consistency(self):
+        # Phase 2 preflight invariant: maxing all 5 groups + strong ML stays <= 100
+        # and deterministic_score + ml_score_contribution == score == sum(per_rule).
+        findings = [
+            _make_finding("POTENTIAL_BRAND_IMPERSONATION", severity="high"),
+            _make_finding("PUNYCODE_HOMOGRAPH_RISK", severity="high"),
+            _make_finding("IP_HOSTNAME", severity="high"),
+            _make_finding("AUTHORITY_USERINFO", severity="high"),
+            _make_finding("SUSPICIOUS_PATH_OR_QUERY", severity="medium"),
+            _make_finding("EXTREMELY_LONG_URL", severity="medium"),
+            _make_finding("INSECURE_HTTP_SCHEME", severity="low"),
+            _make_finding("FUTURE_EXPERIMENTAL_RULE", severity="high"),
+        ]
+        assessment, per_rule = compute_risk_assessment(findings, _make_ml("phishing_like", 0.95))
+        assert assessment.deterministic_score == 100
+        assert assessment.score == 100
+        assert assessment.ml_score_contribution == 0
+        assert assessment.deterministic_score + assessment.ml_score_contribution == assessment.score
+        assert sum(per_rule.values()) == assessment.deterministic_score
+        assert assessment.risk_level == "Very High"
+
     @pytest.mark.parametrize(
         "score, expected_level, expected_label",
         [
@@ -268,7 +289,7 @@ class TestPhase2APIIntegration:
         assert clean["explanations"] == []
         assert clean["ml_explanation"]["status"] == "available"
         assert len(clean["recommendations"]) >= 1
-        assert clean["reputation"]["status"] == "not_checked"
+        assert clean["reputation"]["status"] == "not_requested"
 
         susp_resp = client.post(
             "/api/analyze",

@@ -7,15 +7,20 @@ inventing evidence, naming unverified organizations, or claiming guaranteed dete
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from .models import (
     ExplanationItem,
     Finding,
     MLAssessment,
     MLExplanation,
+    ReputationStats,
+    ReputationStatus,
     RiskAssessment,
 )
+
+if TYPE_CHECKING:
+    from backend.intelligence.reputation import ReputationLookupResult
 
 ExplanationBuilder = Callable[[Finding, int], ExplanationItem]
 
@@ -493,10 +498,122 @@ def explain_ml_assessment(
     )
 
 
+def explain_reputation(lookup: "ReputationLookupResult") -> ReputationStatus:
+    """Translate an external threat-intelligence lookup into clear, honest guidance."""
+    status = lookup.status
+    stats_model: Optional[ReputationStats] = None
+    if lookup.stats is not None:
+        stats_model = ReputationStats(
+            malicious=lookup.stats.malicious,
+            suspicious=lookup.stats.suspicious,
+            harmless=lookup.stats.harmless,
+            undetected=lookup.stats.undetected,
+            timeout=lookup.stats.timeout,
+            total_engines=lookup.stats.total_engines,
+        )
+
+    date_note = (
+        f" Last analyzed on {lookup.last_analysis_utc[:10]} (UTC)."
+        if lookup.last_analysis_utc
+        else ""
+    )
+
+    if status == "not_requested":
+        summary = "External reputation lookup was not requested for this check."
+        interpretation = (
+            "External checking is opt-in so potentially sensitive URLs are not shared with "
+            "third parties by default. Static rules and offline ML still ran locally."
+        )
+    elif status == "not_configured":
+        summary = "External reputation lookup is not configured on the backend."
+        interpretation = (
+            "No VirusTotal API key is set, so external threat intelligence could not be queried. "
+            "Local static and ML analyses were completed normally."
+        )
+    elif status == "skipped_sensitive_url":
+        summary = "External reputation lookup was skipped because the URL contains embedded credentials."
+        interpretation = (
+            "To avoid sharing potentially sensitive URL information with a third party, this URL "
+            "was not sent to VirusTotal. Local URL analysis and machine-learning assessment were "
+            "still performed."
+        )
+    elif status == "found" and stats_model is not None:
+        total = stats_model.total_engines
+        mal = stats_model.malicious
+        susp = stats_model.suspicious
+        if mal > 0:
+            summary = (
+                f"VirusTotal reports that {mal} of {total} security engine(s) flagged this URL "
+                f"as malicious (and {susp} as suspicious).{date_note}"
+            )
+            interpretation = (
+                "This is a serious third-party warning signal, though individual security engines "
+                "vary in sensitivity and false positives can occasionally occur."
+            )
+        elif susp > 0:
+            summary = (
+                f"VirusTotal reports that {susp} of {total} security engine(s) marked this URL "
+                f"as suspicious, with 0 malicious detections.{date_note}"
+            )
+            interpretation = (
+                "Suspicious verdicts warrant extra caution, but they do not independently confirm "
+                "that the site is phishing."
+            )
+        else:
+            summary = (
+                f"VirusTotal found an existing report with 0 malicious and 0 suspicious "
+                f"detections across {total} engine(s).{date_note}"
+            )
+            interpretation = (
+                "Zero third-party detections does not guarantee that a URL is safe, especially "
+                "for newly created or targeted phishing links. It never overrides local warnings."
+            )
+    elif status == "not_found":
+        summary = "No existing VirusTotal reputation record was found for this URL."
+        interpretation = (
+            "Not found does not mean the URL is safe—brand-new or private URLs often have no "
+            "existing report, and this tool never submits user URLs for new scanning."
+        )
+    elif status == "rate_limited":
+        summary = "VirusTotal API rate limit was reached, so external reputation could not be checked."
+        interpretation = (
+            "Rate limiting is not a clean result. Rely on local static warnings and try again later."
+        )
+    elif status == "timeout":
+        summary = "The VirusTotal lookup timed out before a report could be retrieved."
+        interpretation = (
+            "External reputation could not be obtained. Do not treat a timeout as a clean result."
+        )
+    elif status == "unavailable":
+        summary = "The VirusTotal reputation service could not be reached or denied access."
+        interpretation = (
+            "No external reputation information is available; this is distinct from a zero-detection report."
+        )
+    else:
+        summary = "An unexpected error occurred while reading external reputation data."
+        interpretation = (
+            "External reputation could not be verified. Local static and ML analyses remain available."
+        )
+
+    return ReputationStatus(
+        status=status,
+        provider=lookup.provider,
+        checked=lookup.checked,
+        cached=lookup.cached,
+        stats=stats_model,
+        last_analysis_date=lookup.last_analysis_date,
+        last_analysis_utc=lookup.last_analysis_utc,
+        summary=summary,
+        interpretation=interpretation,
+        message=summary,
+    )
+
+
 def build_recommendations(
     findings: list[Finding],
     risk_assessment: RiskAssessment,
     ml_assessment: Optional[MLAssessment] = None,
+    reputation: Optional[ReputationStatus] = None,
 ) -> list[str]:
     """Generate practical, non-contradictory safe-browsing recommendations from actual findings."""
     recs: list[str] = []
@@ -562,6 +679,17 @@ def build_recommendations(
         _add(
             "Because the advisory lexical model noticed phishing-like URL structure, confirm the "
             "link's source and domain independently before entering sensitive information."
+        )
+
+    if (
+        reputation is not None
+        and reputation.status == "found"
+        and reputation.stats is not None
+        and (reputation.stats.malicious > 0 or reputation.stats.suspicious > 0)
+    ):
+        _add(
+            "External security engines flagged this URL in VirusTotal; avoid opening it or "
+            "entering credentials unless you can independently verify it through an official channel."
         )
 
     if risk_assessment.risk_level in ("High", "Very High"):

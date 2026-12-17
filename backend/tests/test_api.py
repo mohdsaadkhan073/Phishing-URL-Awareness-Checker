@@ -32,7 +32,7 @@ def test_analyze_ordinary_demonstration_url():
     assert data["parsed_url"]["has_credentials"] is False
     assert data["findings"] == []
     assert data["total_findings"] == 0
-    assert data["reputation"]["status"] == "not_checked"
+    assert data["reputation"]["status"] == "not_requested"
     assert "does not guarantee" in data["disclaimer"].lower()
 
 

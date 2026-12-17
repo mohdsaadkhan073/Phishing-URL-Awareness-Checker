@@ -12,16 +12,17 @@ from backend.analyzer import (
     ConfigurationError,
     HealthResponse,
     MLAssessment,
-    ReputationStatus,
     URLValidationError,
     build_explanations,
     build_recommendations,
     compute_risk_assessment,
     explain_ml_assessment,
+    explain_reputation,
     get_default_config,
     parse_and_validate_url,
     run_detection_rules,
 )
+from backend.intelligence import lookup_url_reputation
 from backend.ml import MLArtifactError, get_default_classifier
 
 
@@ -70,7 +71,13 @@ def health_check() -> HealthResponse:
 
 @app.post("/api/analyze", response_model=AnalyzeResponse)
 def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
-    """Validate, parse, and run static warning detection rules on a submitted URL."""
+    """Validate, parse, and analyze a submitted URL statically, with optional VirusTotal lookup.
+
+    When `include_reputation` is true and the URL has no embedded credentials, the
+    normalized URL identifier is sent to the VirusTotal v3 `/urls/{id}` lookup endpoint
+    (no new scan submission occurs). URLs containing embedded authority credentials skip
+    external lookup with `skipped_sensitive_url`.
+    """
     try:
         config = get_default_config()
     except ConfigurationError as exc:
@@ -118,10 +125,16 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
         ml_assessment=ml_assessment,
         ml_score_contribution=risk_assessment.ml_score_contribution,
     )
+    reputation_lookup = lookup_url_reputation(
+        context,
+        include_reputation=payload.include_reputation,
+    )
+    reputation_status = explain_reputation(reputation_lookup)
     recommendations = build_recommendations(
         findings=findings,
         risk_assessment=risk_assessment,
         ml_assessment=ml_assessment,
+        reputation=reputation_status,
     )
 
     return AnalyzeResponse(
@@ -135,5 +148,5 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
         explanations=explanations,
         ml_explanation=ml_explanation,
         recommendations=recommendations,
-        reputation=ReputationStatus(),
+        reputation=reputation_status,
     )

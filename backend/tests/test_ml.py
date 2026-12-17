@@ -151,7 +151,7 @@ class TestHybridAPIIntegration:
         assert data["ml_assessment"]["status"] == "available"
         assert data["ml_assessment"]["prediction"] == "phishing_like"
         assert data["ml_assessment"]["feature_schema_version"] == FEATURE_SCHEMA_VERSION
-        assert data["reputation"]["status"] == "not_checked"
+        assert data["reputation"]["status"] == "not_requested"
 
     def test_api_preserves_deterministic_analysis_when_ml_unavailable(self, monkeypatch):
         def _broken_classifier():
