@@ -89,14 +89,17 @@ export default function MlAssessmentCard({ mlAssessment, mlExplanation }) {
           <div className="mini-metric">
             <span className="mini-metric-label">Score contribution</span>
             <span className="mini-metric-val mono-inline">
-              +{mlExplanation?.score_contribution ?? 0} pts
+              +{mlExplanation.score_contribution} pts
             </span>
           </div>
           <div className="mini-metric">
             <span className="mini-metric-label">Classifier</span>
             <span className="mini-metric-val mono-inline">
               <Cpu size={12} aria-hidden="true" />{' '}
-              {mlAssessment.model_name || 'offline'} (schema {mlAssessment.feature_schema_version || 'n/a'})
+              {mlAssessment.model_name}
+              {mlAssessment.feature_schema_version
+                ? ` (schema ${mlAssessment.feature_schema_version})`
+                : ''}
             </span>
           </div>
         </div>

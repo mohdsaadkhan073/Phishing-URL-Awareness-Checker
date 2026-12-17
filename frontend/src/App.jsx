@@ -34,9 +34,16 @@ export default function App() {
     setHealthState({ status: 'checking', detail: 'Checking backend API status...' });
     const result = await checkBackendHealth();
     setHealthState({
-      status: result.reachable ? 'ok' : 'offline',
+      status: result.reachable ? 'ok' : result.status,
       detail: result.detail || (result.reachable ? 'Backend API reachable' : 'Offline'),
     });
+    if (result.status === 'unconfigured') {
+      setNotification({
+        type: 'error',
+        title: 'API Configuration Required',
+        message: result.detail,
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -44,9 +51,16 @@ export default function App() {
     checkBackendHealth({ signal: controller.signal })
       .then((result) => {
         setHealthState({
-          status: result.reachable ? 'ok' : 'offline',
+          status: result.reachable ? 'ok' : result.status,
           detail: result.detail || (result.reachable ? 'Backend API reachable' : 'Offline'),
         });
+        if (result.status === 'unconfigured') {
+          setNotification({
+            type: 'error',
+            title: 'API Configuration Required',
+            message: result.detail,
+          });
+        }
       })
       .catch((err) => {
         if (err && err.name === 'AbortError') {
@@ -68,12 +82,6 @@ export default function App() {
     if (validationError) {
       setValidationError(null);
     }
-  }
-
-  function handleLoadSample(sampleUrl) {
-    setUrlInput(sampleUrl);
-    setValidationError(null);
-    setNotification(null);
   }
 
   function handleReset() {
@@ -129,12 +137,14 @@ export default function App() {
       } else {
         setNotification({
           type: 'error',
-          title: 'Analysis Failed',
+          title: err?.code === 'CONFIG_ERROR' ? 'API Configuration Required' : 'Analysis Failed',
           message:
             err?.message ||
             'An unexpected error occurred while contacting the analysis backend.',
         });
-        if (err && err.code === 'NETWORK_ERROR') {
+        if (err && err.code === 'CONFIG_ERROR') {
+          setHealthState({ status: 'unconfigured', detail: err.message });
+        } else if (err && err.code === 'NETWORK_ERROR') {
           setHealthState({ status: 'offline', detail: err.message });
         }
       }
@@ -169,7 +179,6 @@ export default function App() {
           isLoading={isLoading}
           onSubmit={handleSubmit}
           onReset={handleReset}
-          onLoadSample={handleLoadSample}
         />
 
         <NotificationBanner

@@ -33,9 +33,9 @@ export default function RiskAssessmentCard({ riskAssessment }) {
   }
 
   const tone = getRiskTokenKey(riskAssessment.risk_level);
-  const maxScore = riskAssessment.max_score || 100;
+  const maxScore = riskAssessment.max_score;
   const pct = Math.max(0, Math.min(100, Math.round((riskAssessment.score / maxScore) * 100)));
-  const groups = riskAssessment.scoring_basis?.groups || [];
+  const groups = riskAssessment.scoring_basis.groups;
 
   return (
     <section
@@ -99,7 +99,7 @@ export default function RiskAssessmentCard({ riskAssessment }) {
           <span className="metric-value">
             {riskAssessment.ml_signal_status === 'available'
               ? `+${riskAssessment.ml_score_contribution} pts`
-              : 'Unavailable (0 pts)'}
+              : 'Unavailable (not applied)'}
           </span>
         </div>
         <div className="metric-box">

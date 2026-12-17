@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 
 function getReputationMeta(reputation) {
-  const status = reputation?.status || 'not_requested';
-  const mal = reputation?.stats?.malicious || 0;
-  const susp = reputation?.stats?.suspicious || 0;
+  const status = reputation.status;
+  const mal = reputation.stats ? reputation.stats.malicious : 0;
+  const susp = reputation.stats ? reputation.stats.suspicious : 0;
 
   switch (status) {
     case 'found':
@@ -41,7 +41,7 @@ function getReputationMeta(reputation) {
     case 'error':
       return { label: 'Lookup Error', tone: 'moderate', Icon: AlertTriangle };
     default:
-      return { label: 'Not Checked', tone: 'neutral', Icon: Globe };
+      return { label: 'Unknown Status', tone: 'neutral', Icon: Globe };
   }
 }
 
@@ -72,7 +72,7 @@ export default function ReputationCard({ reputation }) {
       </div>
 
       <div className="signal-copy">
-        <p className="signal-summary">{reputation.summary || reputation.message}</p>
+        <p className="signal-summary">{reputation.summary}</p>
         {reputation.interpretation && (
           <p className="signal-interpretation">{reputation.interpretation}</p>
         )}

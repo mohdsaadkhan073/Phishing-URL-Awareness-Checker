@@ -2,21 +2,26 @@
  * Backend API client for PHISH//GUARD.
  *
  * Security & Privacy Rules:
+ * - Requires an explicitly configured VITE_API_BASE_URL (no hardcoded fallback URL).
  * - Never logs submitted URLs or sensitive parameters to the browser console.
  * - Never visits, previews, or modifies submitted URLs.
- * - Never fabricates fallback responses when the backend is unavailable.
+ * - Never fabricates responses or fills missing required fields when the backend fails.
  */
 
-const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
-
-export function getApiBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL;
-  const base =
-    typeof configured === 'string' && configured.trim()
-      ? configured.trim()
-      : DEFAULT_API_BASE_URL;
-  return base.replace(/\/+$/, '');
-}
+const VALID_RISK_LEVELS = new Set(['Low', 'Moderate', 'High', 'Very High']);
+const VALID_ML_STATUSES = new Set(['available', 'unavailable']);
+const VALID_REPUTATION_STATUSES = new Set([
+  'not_requested',
+  'not_configured',
+  'skipped_sensitive_url',
+  'found',
+  'not_found',
+  'rate_limited',
+  'timeout',
+  'unavailable',
+  'error',
+  'not_checked',
+]);
 
 export class ApiClientError extends Error {
   constructor(message, { status = null, code = 'API_ERROR' } = {}) {
@@ -27,31 +32,208 @@ export class ApiClientError extends Error {
   }
 }
 
+export function getApiBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL;
+  if (typeof configured !== 'string' || !configured.trim()) {
+    throw new ApiClientError(
+      'Frontend API base URL is not configured. Set VITE_API_BASE_URL in frontend/.env (copied from frontend/.env.example) and restart Vite.',
+      { code: 'CONFIG_ERROR' }
+    );
+  }
+
+  const trimmed = configured.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ApiClientError(
+      'Configured VITE_API_BASE_URL is invalid. Expected a full http:// or https:// base URL.',
+      { code: 'CONFIG_ERROR' }
+    );
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ApiClientError(
+      'Configured VITE_API_BASE_URL must use http:// or https://.',
+      { code: 'CONFIG_ERROR' }
+    );
+  }
+
+  return trimmed.replace(/\/+$/, '');
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isFiniteNonNegInt(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
 export function validateAnalyzeResponseShape(data) {
-  if (!data || typeof data !== 'object') {
+  if (!isPlainObject(data)) {
     return false;
   }
-  const hasCoreObjects =
-    typeof data.url === 'string' &&
-    data.parsed_url &&
-    typeof data.parsed_url === 'object' &&
-    Array.isArray(data.findings) &&
-    Array.isArray(data.explanations) &&
-    Array.isArray(data.recommendations) &&
-    data.risk_assessment &&
-    typeof data.risk_assessment.score === 'number' &&
-    typeof data.risk_assessment.risk_level === 'string' &&
-    data.ml_assessment &&
-    typeof data.ml_assessment.status === 'string' &&
-    data.ml_explanation &&
-    typeof data.ml_explanation.status === 'string' &&
-    data.reputation &&
-    typeof data.reputation.status === 'string';
-  return Boolean(hasCoreObjects);
+
+  if (
+    typeof data.url !== 'string' ||
+    data.analysis_status !== 'completed' ||
+    !isFiniteNonNegInt(data.total_findings) ||
+    typeof data.disclaimer !== 'string'
+  ) {
+    return false;
+  }
+
+  const parsed = data.parsed_url;
+  if (
+    !isPlainObject(parsed) ||
+    typeof parsed.original_url !== 'string' ||
+    typeof parsed.normalized_url !== 'string' ||
+    typeof parsed.scheme !== 'string' ||
+    typeof parsed.hostname !== 'string' ||
+    typeof parsed.path !== 'string' ||
+    !Array.isArray(parsed.query_parameter_names) ||
+    !isFiniteNonNegInt(parsed.url_length) ||
+    typeof parsed.is_ip_address !== 'boolean' ||
+    typeof parsed.has_credentials !== 'boolean'
+  ) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(data.findings) ||
+    !data.findings.every(
+      (item) =>
+        isPlainObject(item) &&
+        typeof item.rule_id === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.category === 'string' &&
+        typeof item.severity === 'string' &&
+        typeof item.description === 'string' &&
+        typeof item.recommendation === 'string'
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(data.explanations) ||
+    !data.explanations.every(
+      (item) =>
+        isPlainObject(item) &&
+        typeof item.rule_id === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.importance === 'string' &&
+        typeof item.what_was_detected === 'string' &&
+        typeof item.why_suspicious === 'string' &&
+        typeof item.what_to_be_careful_about === 'string' &&
+        typeof item.score_contribution === 'number'
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(data.recommendations) ||
+    !data.recommendations.every((rec) => typeof rec === 'string')
+  ) {
+    return false;
+  }
+
+  const risk = data.risk_assessment;
+  if (
+    !isPlainObject(risk) ||
+    typeof risk.score !== 'number' ||
+    typeof risk.max_score !== 'number' ||
+    risk.max_score <= 0 ||
+    !VALID_RISK_LEVELS.has(risk.risk_level) ||
+    typeof risk.category_label !== 'string' ||
+    typeof risk.summary !== 'string' ||
+    typeof risk.deterministic_score !== 'number' ||
+    typeof risk.ml_score_contribution !== 'number' ||
+    typeof risk.ml_signal_status !== 'string' ||
+    typeof risk.uncertainty_note !== 'string' ||
+    !isPlainObject(risk.scoring_basis) ||
+    !Array.isArray(risk.scoring_basis.groups) ||
+    typeof risk.scoring_basis.ml_band !== 'string' ||
+    typeof risk.scoring_basis.explanation !== 'string'
+  ) {
+    return false;
+  }
+
+  const ml = data.ml_assessment;
+  if (
+    !isPlainObject(ml) ||
+    !VALID_ML_STATUSES.has(ml.status) ||
+    typeof ml.message !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    ml.status === 'available' &&
+    ((ml.prediction !== 'benign_like' && ml.prediction !== 'phishing_like') ||
+      typeof ml.phishing_likelihood !== 'number' ||
+      typeof ml.threshold !== 'number')
+  ) {
+    return false;
+  }
+
+  const mlExp = data.ml_explanation;
+  if (
+    !isPlainObject(mlExp) ||
+    typeof mlExp.status !== 'string' ||
+    typeof mlExp.signal_band !== 'string' ||
+    typeof mlExp.summary !== 'string' ||
+    typeof mlExp.interpretation !== 'string' ||
+    typeof mlExp.score_contribution !== 'number'
+  ) {
+    return false;
+  }
+
+  const rep = data.reputation;
+  if (
+    !isPlainObject(rep) ||
+    !VALID_REPUTATION_STATUSES.has(rep.status) ||
+    typeof rep.checked !== 'boolean' ||
+    typeof rep.cached !== 'boolean' ||
+    typeof rep.summary !== 'string' ||
+    typeof rep.interpretation !== 'string' ||
+    typeof rep.message !== 'string'
+  ) {
+    return false;
+  }
+  if (rep.status === 'found') {
+    const stats = rep.stats;
+    if (
+      !isPlainObject(stats) ||
+      !isFiniteNonNegInt(stats.malicious) ||
+      !isFiniteNonNegInt(stats.suspicious) ||
+      !isFiniteNonNegInt(stats.harmless) ||
+      !isFiniteNonNegInt(stats.undetected) ||
+      !isFiniteNonNegInt(stats.timeout) ||
+      !isFiniteNonNegInt(stats.total_engines)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export async function checkBackendHealth({ signal } = {}) {
-  const endpoint = `${getApiBaseUrl()}/api/health`;
+  let baseUrl;
+  try {
+    baseUrl = getApiBaseUrl();
+  } catch (err) {
+    return {
+      reachable: false,
+      status: 'unconfigured',
+      code: 'CONFIG_ERROR',
+      detail: err.message,
+    };
+  }
+
+  const endpoint = `${baseUrl}/api/health`;
   try {
     const response = await fetch(endpoint, {
       method: 'GET',
@@ -66,7 +248,12 @@ export async function checkBackendHealth({ signal } = {}) {
       };
     }
     const data = await response.json();
-    if (!data || data.status !== 'ok') {
+    if (
+      !isPlainObject(data) ||
+      data.status !== 'ok' ||
+      typeof data.application !== 'string' ||
+      !data.application.trim()
+    ) {
       return {
         reachable: false,
         status: 'error',
@@ -76,7 +263,7 @@ export async function checkBackendHealth({ signal } = {}) {
     return {
       reachable: true,
       status: 'ok',
-      application: data.application || 'Phishing URL Awareness Checker',
+      application: data.application,
     };
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -112,7 +299,8 @@ function extractBackendErrorMessage(payload, statusCode) {
 }
 
 export async function analyzeUrl({ url, includeReputation = false, signal } = {}) {
-  const endpoint = `${getApiBaseUrl()}/api/analyze`;
+  const baseUrl = getApiBaseUrl();
+  const endpoint = `${baseUrl}/api/analyze`;
   let response;
 
   try {

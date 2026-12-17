@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import MlAssessmentCard from './components/MlAssessmentCard';
 import ReputationCard from './components/ReputationCard';
@@ -110,6 +110,21 @@ function makeMockAnalyzeResponse(overrides = {}) {
 describe('PHISH//GUARD Frontend Dashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_API_BASE_URL', 'http://127.0.0.1:8000');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('reports configuration error when VITE_API_BASE_URL is missing', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    render(<App />);
+    expect(await screen.findByText('API Unconfigured')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/VITE_API_BASE_URL/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('defaults external reputation consent toggle to OFF and renders empty state', async () => {
@@ -204,6 +219,30 @@ describe('PHISH//GUARD Frontend Dashboard', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/unable to connect to the backend/i);
+    expect(input.value).toBe('https://www.wikipedia.org');
+  });
+
+  it('rejects incomplete backend responses instead of fabricating missing fields', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).endsWith('/api/health')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'ok', application: 'Phishing URL Awareness Checker' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ url: 'https://www.wikipedia.org', risk_assessment: { score: 0 } }),
+      });
+    });
+
+    render(<App />);
+    const input = screen.getByLabelText(/target url/i);
+    fireEvent.change(input, { target: { value: 'https://www.wikipedia.org' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyze url/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/unexpected or incomplete analysis response/i);
     expect(input.value).toBe('https://www.wikipedia.org');
   });
 

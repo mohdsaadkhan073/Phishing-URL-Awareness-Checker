@@ -131,6 +131,12 @@
   border-color: var(--risk-very-high-border);
 }
 
+.status-pill--unconfigured {
+  color: var(--risk-moderate-fg);
+  background: var(--risk-moderate-bg);
+  border-color: var(--risk-moderate-border);
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -354,44 +360,6 @@
   margin: 0.45rem 0 0 1.65rem;
   font-size: 0.82rem;
   color: var(--text-secondary);
-}
-
-/* Samples */
-.samples-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-
-.samples-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.samples-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.sample-chip {
-  padding: 0.3rem 0.65rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.sample-chip:hover:not(:disabled) {
-  color: var(--accent-lime);
-  border-color: var(--border-strong);
-  background: var(--bg-elevated);
 }
 
 /* Notifications */

@@ -34,14 +34,15 @@ Optional environment variable for VirusTotal reputation lookup (in `.env`, never
 ### Frontend (React + Vite)
 
 ```powershell
+Copy-Item frontend/.env.example frontend/.env
 cd frontend
 npm install
 npm run dev
 ```
 
-Optional frontend environment variable (see `frontend/.env.example`):
+Required frontend environment variable (see `frontend/.env.example`; there is no hardcoded runtime fallback):
 
-- `VITE_API_BASE_URL` (defaults to `http://127.0.0.1:8000`)
+- `VITE_API_BASE_URL` (e.g., `http://127.0.0.1:8000`)
 
 Verification commands in `frontend/`:
 
@@ -51,10 +52,10 @@ Verification commands in `frontend/`:
 
 ## Current Development Status
 
-**Phase 4 — React Frontend and Dashboard (Implementation & Unit Verification Complete; Live Browser Visual Check Pending)**
+**Phase 5 — Integration, Mock/Fallback Audit & End-to-End Testing (Complete)**
 
 - **Phase 0–3 Backend:** Generalized URL parser, deterministic detection rules, correlation-aware risk scoring and explanation engine, offline ML advisory classifier, and opt-in VirusTotal v3 reputation lookup (`GET /api/health`, `POST /api/analyze`).
-- **Phase 4 Frontend:** Obsidian Protocol React + Vite dashboard connecting directly to the FastAPI backend with explicit VirusTotal opt-in consent (OFF by default), modular analysis panels, accessible modals, and responsive layout.
+- **Phase 4–5 Frontend & Integration:** Obsidian Protocol React + Vite dashboard audited to remove runtime mocks/fallbacks and sample URL chips, requiring explicit `VITE_API_BASE_URL` configuration, and verified end-to-end against the real FastAPI backend using Chrome/Playwright automation.
 
 ## Planned Development Phases
 
@@ -62,8 +63,8 @@ Verification commands in `frontend/`:
 2. **Phase 1 / 1.1 / 1.2:** Backend Foundation, URL Analysis Engine, Rule Audit & ML Advisory *(Completed)*
 3. **Phase 2:** Risk Scoring and Explanation Engine *(Completed)*
 4. **Phase 3:** Threat Intelligence Integration *(Completed)*
-5. **Phase 4:** React Frontend and Dashboard *(Implemented — awaiting Phase 4 review)*
-6. **Phase 5:** Integration and End-to-End Testing
+5. **Phase 4:** React Frontend and Dashboard *(Completed)*
+6. **Phase 5:** Integration and End-to-End Testing *(Completed — awaiting Phase 5 review)*
 7. **Phase 6:** Security Review and Refinement
 8. **Phase 7:** Documentation and Hackathon Presentation
 9. **Phase 8:** GitHub and Final Delivery

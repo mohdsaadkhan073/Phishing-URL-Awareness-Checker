@@ -1,17 +1,4 @@
-import { EyeOff, GlobeLock, Loader2, RotateCcw, Search, ShieldCheck } from 'lucide-react';
-
-const SAMPLE_URLS = [
-  {
-    id: 'ordinary',
-    label: 'Ordinary sample',
-    url: 'https://www.wikipedia.org',
-  },
-  {
-    id: 'suspicious',
-    label: 'Suspicious synthetic sample',
-    url: 'http://paypal-login.security-check.example.com/verify-account',
-  },
-];
+import { EyeOff, GlobeLock, Loader2, RotateCcw, Search } from 'lucide-react';
 
 export default function UrlAnalyzerForm({
   urlInput,
@@ -22,7 +9,6 @@ export default function UrlAnalyzerForm({
   isLoading,
   onSubmit,
   onReset,
-  onLoadSample,
 }) {
   return (
     <section id="inspector" className="analyzer-panel" aria-labelledby="hero-heading">
@@ -129,25 +115,6 @@ export default function UrlAnalyzerForm({
           </p>
         </div>
 
-        <div className="samples-row" aria-label="Sample demonstration URLs">
-          <span className="samples-label">
-            <ShieldCheck size={14} aria-hidden="true" />
-            <span>Load sample input:</span>
-          </span>
-          <div className="samples-buttons">
-            {SAMPLE_URLS.map((sample) => (
-              <button
-                key={sample.id}
-                type="button"
-                className="sample-chip"
-                onClick={() => onLoadSample(sample.url)}
-                disabled={isLoading}
-              >
-                {sample.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </form>
     </section>
   );

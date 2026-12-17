@@ -112,3 +112,65 @@ def test_invalid_inputs_return_clean_validation_errors():
         body = resp.json()
         assert "detail" in body
         assert "Traceback" not in body["detail"]
+
+
+def test_cors_allows_configured_frontend_origin():
+    response = client.options(
+        "/api/analyze",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_analyze_punycode_shortener_and_long_urls():
+    puny_resp = client.post("/api/analyze", json={"url": "https://xn--80ak6aa92e.example.com"})
+    assert puny_resp.status_code == 200
+    puny_rules = {f["rule_id"] for f in puny_resp.json()["findings"]}
+    assert "PUNYCODE_IDN" in puny_rules or "PUNYCODE_HOMOGRAPH_RISK" in puny_rules
+
+    short_resp = client.post("/api/analyze", json={"url": "https://bit.ly/3xDemo"})
+    assert short_resp.status_code == 200
+    short_rules = {f["rule_id"] for f in short_resp.json()["findings"]}
+    assert "URL_SHORTENER" in short_rules
+
+    long_resp = client.post(
+        "/api/analyze",
+        json={"url": "https://example.com/path/" + ("a" * 160)},
+    )
+    assert long_resp.status_code == 200
+    long_rules = {f["rule_id"] for f in long_resp.json()["findings"]}
+    assert "EXTREMELY_LONG_URL" in long_rules
+
+
+def test_analyze_reputation_opt_in_not_configured_without_key(monkeypatch):
+    monkeypatch.delenv("VIRUSTOTAL_API_KEY", raising=False)
+    response = client.post(
+        "/api/analyze",
+        json={"url": "https://www.wikipedia.org", "include_reputation": True},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["reputation"]["status"] == "not_configured"
+    assert data["reputation"]["checked"] is False
+
+
+def test_analyze_reputation_skips_credentials_and_hides_secrets(monkeypatch):
+    monkeypatch.setenv("VIRUSTOTAL_API_KEY", "placeholder-unused-for-cred-url")
+    secret_url = "http://alice:VerySecretToken99@example.com/login"
+    response = client.post(
+        "/api/analyze",
+        json={"url": secret_url, "include_reputation": True},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["reputation"]["status"] == "skipped_sensitive_url"
+    assert data["reputation"]["checked"] is False
+    assert "VerySecretToken99" not in str(data["reputation"])
+    assert "alice" not in str(data["reputation"])
+    assert "VerySecretToken99" not in str(data["explanations"])
+

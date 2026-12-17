@@ -11,14 +11,18 @@ export default function Header({
       ? 'API Online'
       : healthState.status === 'checking'
         ? 'Checking API'
-        : 'API Offline';
+        : healthState.status === 'unconfigured'
+          ? 'API Unconfigured'
+          : 'API Offline';
 
   const statusTone =
     healthState.status === 'ok'
       ? 'status-pill--ok'
       : healthState.status === 'checking'
         ? 'status-pill--checking'
-        : 'status-pill--offline';
+        : healthState.status === 'unconfigured'
+          ? 'status-pill--unconfigured'
+          : 'status-pill--offline';
 
   return (
     <header className="site-header">
