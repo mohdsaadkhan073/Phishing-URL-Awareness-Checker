@@ -9,7 +9,13 @@ export default function ParsedUrlSummary({ parsedUrl }) {
     { label: 'Submitted URL', value: parsedUrl.original_url, mono: true },
     { label: 'Normalized URL', value: parsedUrl.normalized_url, mono: true },
     { label: 'Scheme', value: parsedUrl.scheme.toUpperCase(), mono: true },
-    { label: 'Hostname', value: parsedUrl.hostname, mono: true },
+    {
+      label: 'Hostname',
+      value: parsedUrl.has_trailing_dot
+        ? `${parsedUrl.hostname} (normalized from trailing dot)`
+        : parsedUrl.hostname,
+      mono: true,
+    },
     {
       label: 'Registered Domain',
       value: parsedUrl.registered_domain || 'None (IP or local host)',
@@ -26,6 +32,11 @@ export default function ParsedUrlSummary({ parsedUrl }) {
           ? parsedUrl.query_parameter_names.join(', ')
           : 'None',
       mono: Boolean(parsedUrl.query_parameter_names?.length),
+    },
+    {
+      label: 'Fragment',
+      value: parsedUrl.fragment ? `#${parsedUrl.fragment}` : 'None',
+      mono: Boolean(parsedUrl.fragment),
     },
     { label: 'URL Length', value: `${parsedUrl.url_length} chars`, mono: true },
     {

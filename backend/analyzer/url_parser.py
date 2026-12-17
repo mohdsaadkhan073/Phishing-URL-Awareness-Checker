@@ -207,11 +207,11 @@ def _parse_port(port_str: str) -> int:
 
 def _validate_and_normalize_hostname(
     raw_host: str, is_bracketed_ipv6: bool
-) -> tuple[str, Optional[str], Optional[str], bool, Optional[int], bool]:
+) -> tuple[str, Optional[str], Optional[str], bool, Optional[int], bool, bool]:
     """Validate IP or domain hostname.
 
     Returns:
-        (canonical_host, ascii_host, unicode_host, is_ip, ip_version, is_private_ip)
+        (canonical_host, ascii_host, unicode_host, is_ip, ip_version, is_private_ip, has_trailing_dot)
     """
     if is_bracketed_ipv6:
         if "%" in raw_host:
@@ -227,19 +227,22 @@ def _validate_and_normalize_hostname(
             or ip_obj.is_reserved
             or ip_obj.is_unspecified
         )
-        return str(ip_obj), None, None, True, 6, is_private
+        return str(ip_obj), None, None, True, 6, is_private, False
 
     # Reject empty labels or malformed dot sequences.
     if raw_host.startswith(".") or ".." in raw_host:
         raise URLValidationError("Malformed hostname: empty domain label.")
 
+    has_trailing_dot = raw_host.endswith(".") and len(raw_host) > 1
     # Normalize a single trailing root dot if present (e.g., "example.com.").
-    candidate_host = raw_host[:-1] if raw_host.endswith(".") and len(raw_host) > 1 else raw_host
+    candidate_host = raw_host[:-1] if has_trailing_dot else raw_host
     if not candidate_host or candidate_host == ".":
         raise URLValidationError("URL is missing a valid hostname.")
 
     # Detect IPv4 or malformed numeric/dotted-quad hostnames before domain parsing.
     if all(part.isdigit() for part in candidate_host.split(".")):
+        if has_trailing_dot:
+            raise URLValidationError("Malformed IPv4 address: trailing dot is not permitted.")
         try:
             ip_obj = ipaddress.IPv4Address(candidate_host)
         except ipaddress.AddressValueError as exc:
@@ -251,7 +254,7 @@ def _validate_and_normalize_hostname(
             or ip_obj.is_reserved
             or ip_obj.is_unspecified
         )
-        return str(ip_obj), None, None, True, 4, is_private
+        return str(ip_obj), None, None, True, 4, is_private, False
 
     # Convert domain hostname to lowercase ASCII via IDNA (UTS-46) and verify Unicode round-trip.
     try:
@@ -281,7 +284,7 @@ def _validate_and_normalize_hostname(
     except idna.IDNAError as exc:
         raise URLValidationError(f"Invalid punycode label in hostname: {exc}") from exc
 
-    return ascii_host, ascii_host, unicode_host, False, None, False
+    return ascii_host, ascii_host, unicode_host, False, None, False, has_trailing_dot
 
 
 def _build_normalized_url(
@@ -333,6 +336,7 @@ def parse_and_validate_url(raw_url: str) -> URLAnalysisContext:
         is_ip_address,
         ip_version,
         is_private_ip,
+        has_trailing_dot,
     ) = _validate_and_normalize_hostname(raw_host, is_bracketed_ipv6)
 
     split_result = urlsplit(raw_url)
@@ -383,6 +387,7 @@ def parse_and_validate_url(raw_url: str) -> URLAnalysisContext:
         is_ip_address=is_ip_address,
         ip_version=ip_version,
         has_credentials=(userinfo is not None),
+        has_trailing_dot=has_trailing_dot,
     )
 
     return URLAnalysisContext(

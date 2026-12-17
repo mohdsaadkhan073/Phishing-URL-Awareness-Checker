@@ -43,8 +43,11 @@ from backend.database import (
     save_history_record,
     store_cached_analysis,
 )
+from backend.env_loader import load_project_env
 from backend.intelligence import lookup_url_reputation
 from backend.ml import MLArtifactError, get_default_classifier
+
+load_project_env()
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 _TRANSIENT_REPUTATION_FAILURE_STATUSES = frozenset(
@@ -64,7 +67,8 @@ def _get_allowed_origins() -> list[str]:
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
-    """Initialize SQLite schema at application startup."""
+    """Load local environment configuration and initialize SQLite schema at startup."""
+    load_project_env()
     try:
         init_database()
     except DatabaseError:

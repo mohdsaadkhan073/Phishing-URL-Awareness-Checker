@@ -54,6 +54,7 @@ class ParsedURL(BaseModel):
     is_ip_address: bool
     ip_version: Optional[int] = None
     has_credentials: bool
+    has_trailing_dot: bool = False
 
 
 class Finding(BaseModel):

@@ -250,3 +250,59 @@ class TestMalformedInputs:
         assert ctx.parsed.has_credentials is True
         assert ctx.parsed.normalized_url == "https://***@example.com/repo"
         assert "ghp_SecretTokenOnly" not in ctx.parsed.normalized_url
+
+
+class TestFragmentAndTrailingDotEdgeCases:
+    """RFC 3986 fragment separation, trailing dots, single-label hosts, and invalid cases."""
+
+    def test_fragment_never_leaks_into_hostname_for_case_a_and_case_b(self):
+        case_a = parse_and_validate_url("https://hello.secure.login.xyz")
+        assert case_a.parsed.hostname == "hello.secure.login.xyz"
+        assert case_a.parsed.registered_domain == "login.xyz"
+        assert case_a.parsed.subdomain == "hello.secure"
+        assert case_a.parsed.fragment is None
+        assert case_a.parsed.has_trailing_dot is False
+
+        case_b = parse_and_validate_url("https://hello.secure.#login.xyz")
+        assert case_b.raw_hostname == "hello.secure."
+        assert case_b.parsed.hostname == "hello.secure"
+        assert case_b.parsed.registered_domain == "hello.secure"
+        assert case_b.parsed.subdomain is None
+        assert case_b.parsed.public_suffix == "secure"
+        assert case_b.parsed.fragment == "login.xyz"
+        assert case_b.parsed.has_trailing_dot is True
+
+    @pytest.mark.parametrize(
+        "url, exp_host, exp_path, exp_params, exp_frag, exp_trail",
+        [
+            ("https://example.com/#login", "example.com", "/", [], "login", False),
+            ("https://example.com/page#section", "example.com", "/page", [], "section", False),
+            ("https://example.com/?next=/login#section", "example.com", "/", ["next"], "section", False),
+            ("https://example.com/#", "example.com", "/", [], None, False),
+            ("https://example.com/path##fragment", "example.com", "/path", [], "#fragment", False),
+            ("https://example.com.", "example.com", "/", [], None, True),
+            ("https://example", "example", "/", [], None, False),
+        ],
+    )
+    def test_fragment_and_hostname_edge_cases(
+        self, url, exp_host, exp_path, exp_params, exp_frag, exp_trail
+    ):
+        ctx = parse_and_validate_url(url)
+        assert ctx.parsed.hostname == exp_host
+        assert ctx.parsed.path == exp_path
+        assert ctx.parsed.query_parameter_names == exp_params
+        assert ctx.parsed.fragment == exp_frag
+        assert ctx.parsed.has_trailing_dot is exp_trail
+
+    @pytest.mark.parametrize(
+        "bad_url",
+        [
+            "http://192.168.1.1.",
+            "https://example.com/#bad space",
+            "https://example.com/#bad%ZZ",
+            "https://hello\u3002secure\u3002#login.xyz",
+        ],
+    )
+    def test_invalid_fragment_and_trailing_dot_variants_rejected(self, bad_url):
+        with pytest.raises(URLValidationError):
+            parse_and_validate_url(bad_url)

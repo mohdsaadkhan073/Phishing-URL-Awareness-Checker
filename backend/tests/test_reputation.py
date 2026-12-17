@@ -542,3 +542,23 @@ class TestPhase3APIIntegration:
         explained = explain_reputation(res)
         assert explained.status == "skipped_sensitive_url"
         assert secret_fragment not in str(explained.model_dump())
+
+    def test_env_loader_reads_key_safely_and_preserves_explicit_overrides(
+        self, tmp_path, monkeypatch
+    ):
+        from backend.env_loader import load_env_file
+
+        env_file = tmp_path / ".env"
+        env_file.write_text(
+            '# Comment line\nVIRUSTOTAL_API_KEY="placeholder-loaded-from-dotenv"\n',
+            encoding="utf-8",
+        )
+        monkeypatch.delenv("VIRUSTOTAL_API_KEY", raising=False)
+        loaded = load_env_file(env_file)
+        assert "VIRUSTOTAL_API_KEY" in loaded
+        assert get_virustotal_api_key() == "placeholder-loaded-from-dotenv"
+
+        # Explicit empty process override must NOT be overwritten by .env
+        monkeypatch.setenv("VIRUSTOTAL_API_KEY", "")
+        assert load_env_file(env_file) == []
+        assert get_virustotal_api_key() is None

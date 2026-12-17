@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import time
@@ -42,7 +43,7 @@ def compute_config_fingerprint(
 ) -> str:
     """Compute a deterministic digest of active analyzer config + ML version."""
     payload = {
-        "analysis_engine_version": "1.3.0",
+        "analysis_engine_version": "1.3.1",
         "unusually_long_threshold": config.unusually_long_threshold,
         "extremely_long_threshold": config.extremely_long_threshold,
         "multiple_subdomain_threshold": config.multiple_subdomain_threshold,
@@ -71,6 +72,11 @@ def _normalized_url_hash(ctx: URLAnalysisContext) -> str:
             else None
         ),
         "hostname": ctx.parsed.hostname,
+        "has_trailing_dot": ctx.parsed.has_trailing_dot,
+        "dot_before_fragment": bool(
+            ctx.parsed.fragment is not None
+            and re.match(r"^https?://[^/?#]+\.#", ctx.parsed.original_url, re.IGNORECASE)
+        ),
         "port": ctx.parsed.port,
         "path": ctx.parsed.path,
         "raw_query": ctx.raw_query,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import MlAssessmentCard from './components/MlAssessmentCard';
+import ParsedUrlSummary from './components/ParsedUrlSummary';
 import ReputationCard from './components/ReputationCard';
 import ResultSummaryCard from './components/ResultSummaryCard';
 import { buildPdfFilename, generateAnalysisPdfBlob } from './utils/pdfReport';
@@ -633,5 +634,32 @@ describe('ThreatScan Frontend Dashboard', () => {
       screen.getByText('No static warning indicators detected — legitimacy unverified.')
     ).toBeInTheDocument();
     expect(screen.queryByText(/prediction:\s*safe/i)).not.toBeInTheDocument();
+  });
+
+  it('displays fragment and trailing-dot normalization inside URL Analysis tab', () => {
+    const sample = makeMockAnalyzeResponse({
+      url: 'https://hello.secure.#login.xyz',
+      parsed_url: {
+        original_url: 'https://hello.secure.#login.xyz',
+        normalized_url: 'https://hello.secure/#login.xyz',
+        scheme: 'https',
+        hostname: 'hello.secure',
+        registered_domain: 'hello.secure',
+        public_suffix: 'secure',
+        subdomain: null,
+        port: null,
+        path: '/',
+        query_parameter_names: [],
+        fragment: 'login.xyz',
+        url_length: 31,
+        is_ip_address: false,
+        ip_version: null,
+        has_credentials: false,
+        has_trailing_dot: true,
+      },
+    });
+    render(<ParsedUrlSummary parsedUrl={sample.parsed_url} />);
+    expect(screen.getByText('#login.xyz')).toBeInTheDocument();
+    expect(screen.getByText(/hello\.secure \(normalized from trailing dot\)/i)).toBeInTheDocument();
   });
 });

@@ -363,6 +363,117 @@ def _build_path_or_query_explanation(finding: Finding, score_pts: int) -> Explan
     )
 
 
+def _build_trailing_dot_explanation(
+    finding: Finding, score_pts: int
+) -> ExplanationItem:
+    ev = finding.evidence or {}
+    raw_host = ev.get("raw_hostname") or ""
+    norm_host = ev.get("normalized_hostname") or ""
+    dot_before_frag = bool(ev.get("dot_before_fragment"))
+    if dot_before_frag:
+        return ExplanationItem(
+            rule_id=finding.rule_id,
+            title="Trailing dot hostname before '#' fragment delimiter",
+            importance=finding.severity,
+            what_was_detected=(
+                f"The hostname '{raw_host}' ends with a trailing dot immediately before '#', "
+                f"meaning the browser actually connects to '{norm_host}' and treats everything "
+                "after '#' only as a local fragment."
+            ),
+            why_suspicious=(
+                "Placing a trailing dot right before '#' with no '/' separator can visually mimic "
+                "a continuous domain name while truncating the true destination host."
+            ),
+            what_to_be_careful_about=(
+                f"Check only the destination host before '#' ('{norm_host}') and confirm you trust it."
+            ),
+            score_contribution=score_pts,
+        )
+    return ExplanationItem(
+        rule_id=finding.rule_id,
+        title="Trailing root dot in website hostname",
+        importance=finding.severity,
+        what_was_detected=(
+            f"The hostname '{raw_host}' ended with a trailing dot (normalized to '{norm_host}')."
+        ),
+        why_suspicious=(
+            "A trailing dot is technically valid DNS root syntax, but it is rarely used in ordinary "
+            "web links and can create visual or parsing ambiguity."
+        ),
+        what_to_be_careful_about=(
+            "Confirm the normalized domain name matches the organization you intended to visit."
+        ),
+        score_contribution=score_pts,
+    )
+
+
+def _build_single_label_explanation(
+    finding: Finding, score_pts: int
+) -> ExplanationItem:
+    ev = finding.evidence or {}
+    host = ev.get("hostname") or "the hostname"
+    return ExplanationItem(
+        rule_id=finding.rule_id,
+        title="Single-label hostname with no public domain ending",
+        importance=finding.severity,
+        what_was_detected=(
+            f"The destination host '{host}' does not contain a domain dot or public suffix."
+        ),
+        why_suspicious=(
+            "Public Internet websites require a registered domain ending such as '.com' or '.org'. "
+            "Single-label names only resolve in local networks or unusual environments."
+        ),
+        what_to_be_careful_about=(
+            "Verify whether you expected a local or internal resource before proceeding."
+        ),
+        score_contribution=score_pts,
+    )
+
+
+def _build_fragment_pattern_explanation(
+    finding: Finding, score_pts: int
+) -> ExplanationItem:
+    ev = finding.evidence or {}
+    dest = ev.get("destination_hostname") or "the destination host"
+    lure_terms = ev.get("fragment_lure_terms") or []
+    domain_tokens = ev.get("fragment_domain_tokens") or []
+    if finding.severity in ("medium", "high") or domain_tokens or ev.get("has_embedded_url"):
+        return ExplanationItem(
+            rule_id=finding.rule_id,
+            title="Domain-like or URL wording inside the '#' fragment",
+            importance=finding.severity,
+            what_was_detected=(
+                f"Text after '#' contains domain-like or URL wording ({', '.join(domain_tokens or lure_terms or ['fragment content'])}), "
+                f"while the actual destination host remains '{dest}'."
+            ),
+            why_suspicious=(
+                "Fragment text after '#' stays in the browser and never changes the destination server, "
+                "but placing familiar domain names or login words after '#' can mislead readers."
+            ),
+            what_to_be_careful_about=(
+                f"Ignore domain names placed after '#' and verify '{dest}' directly."
+            ),
+            score_contribution=score_pts,
+        )
+    terms_text = ", ".join(lure_terms) if lure_terms else "account or login terms"
+    return ExplanationItem(
+        rule_id=finding.rule_id,
+        title="Account or login wording in the '#' fragment",
+        importance=finding.severity,
+        what_was_detected=(
+            f"The '#' fragment contains common account wording ({terms_text})."
+        ),
+        why_suspicious=(
+            "Single-page web apps legitimately use hash routes such as '#login'. This note is a "
+            "contextual reminder that the actual destination domain is before '#', not inside it."
+        ),
+        what_to_be_careful_about=(
+            f"Confirm you are on the genuine domain ('{dest}') before entering credentials."
+        ),
+        score_contribution=score_pts,
+    )
+
+
 def _build_generic_explanation(finding: Finding, score_pts: int) -> ExplanationItem:
     """Safe fallback for unknown or future rule IDs without fabricating details."""
     return ExplanationItem(
@@ -393,6 +504,9 @@ EXPLANATION_BUILDERS: dict[str, ExplanationBuilder] = {
     "URL_SHORTENER": _build_shortener_explanation,
     "UNUSUAL_TLD": _build_unusual_tld_explanation,
     "SUSPICIOUS_PATH_OR_QUERY": _build_path_or_query_explanation,
+    "TRAILING_DOT_HOSTNAME": _build_trailing_dot_explanation,
+    "SINGLE_LABEL_HOSTNAME": _build_single_label_explanation,
+    "SUSPICIOUS_FRAGMENT_PATTERN": _build_fragment_pattern_explanation,
 }
 
 

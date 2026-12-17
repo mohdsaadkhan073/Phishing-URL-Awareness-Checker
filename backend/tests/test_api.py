@@ -203,3 +203,38 @@ def test_api_skips_reputation_for_sensitive_query_and_preserves_local_analysis(m
     assert data["reputation"]["checked"] is False
     assert "TopSecretReset987" not in str(data["reputation"])
 
+
+def test_api_fragment_and_trailing_dot_consistency_and_cache_separation():
+    case_a = client.post("/api/analyze", json={"url": "https://hello.secure.login.xyz"}).json()
+    assert case_a["parsed_url"]["hostname"] == "hello.secure.login.xyz"
+    assert case_a["parsed_url"]["fragment"] is None
+    assert case_a["risk_assessment"]["score"] == 27
+    assert case_a["risk_assessment"]["risk_level"] == "Moderate"
+
+    case_b = client.post("/api/analyze", json={"url": "https://hello.secure.#login.xyz"}).json()
+    assert case_b["parsed_url"]["hostname"] == "hello.secure"
+    assert case_b["parsed_url"]["fragment"] == "login.xyz"
+    assert case_b["parsed_url"]["has_trailing_dot"] is True
+    assert case_b["risk_assessment"]["score"] == 27
+    assert case_b["risk_assessment"]["risk_level"] == "Moderate"
+    assert {f["rule_id"] for f in case_b["findings"]} == {
+        "TRAILING_DOT_HOSTNAME",
+        "SUSPICIOUS_FRAGMENT_PATTERN",
+    }
+
+    # Cache keys must not collide between https://example.com/# and https://example.com.
+    clean_hash = client.post("/api/analyze", json={"url": "https://example.com/#"}).json()
+    trailing = client.post("/api/analyze", json={"url": "https://example.com."}).json()
+    assert clean_hash["risk_assessment"]["score"] == 0
+    assert trailing["parsed_url"]["has_trailing_dot"] is True
+    assert trailing["risk_assessment"]["score"] == 5
+    assert [f["rule_id"] for f in trailing["findings"]] == ["TRAILING_DOT_HOSTNAME"]
+
+    section = client.post("/api/analyze", json={"url": "https://example.com/page#section"}).json()
+    assert section["risk_assessment"]["score"] == 0
+    assert section["parsed_url"]["fragment"] == "section"
+
+    double_hash = client.post("/api/analyze", json={"url": "https://example.com/path##fragment"}).json()
+    assert double_hash["risk_assessment"]["score"] == 0
+    assert double_hash["parsed_url"]["fragment"] == "#fragment"
+

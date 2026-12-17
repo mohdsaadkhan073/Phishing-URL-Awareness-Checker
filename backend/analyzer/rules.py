@@ -23,6 +23,9 @@ _DOMAIN_LIKE_VALUE_RE = re.compile(
     r"^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:/.*)?$"
 )
 _BASE64_LIKE_RE = re.compile(r"^[A-Za-z0-9+/_-]{40,}={0,2}$")
+_TRAILING_DOT_BEFORE_FRAGMENT_RE = re.compile(r"^https?://[^/?#]+\.#", re.IGNORECASE)
+_FRAGMENT_DOMAIN_TOKEN_RE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", re.IGNORECASE)
+_FRAGMENT_AT_HOST_RE = re.compile(r"@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
 
 RuleFunc = Callable[[URLAnalysisContext, AnalyzerConfig], list[Finding]]
 
@@ -859,9 +862,211 @@ def rule_suspicious_path_or_query(
     ]
 
 
+def rule_trailing_dot_hostname(
+    ctx: URLAnalysisContext, config: AnalyzerConfig
+) -> list[Finding]:
+    """Detect explicit trailing root dots on hostnames, especially immediately before '#fragment'."""
+    parsed = ctx.parsed
+    if parsed.is_ip_address or not (parsed.has_trailing_dot or ctx.raw_hostname.endswith(".")):
+        return []
+
+    dot_before_fragment = bool(
+        parsed.fragment is not None
+        and _TRAILING_DOT_BEFORE_FRAGMENT_RE.match(parsed.original_url)
+    )
+    if dot_before_fragment:
+        return [
+            Finding(
+                rule_id="TRAILING_DOT_HOSTNAME",
+                title="Trailing dot hostname immediately followed by '#' fragment delimiter",
+                category="authority_structure",
+                severity="medium",
+                description=(
+                    f"The raw authority hostname ('{ctx.raw_hostname}') ends with a trailing dot "
+                    "immediately followed by a '#' fragment delimiter with no '/' path separator. "
+                    f"Browsers terminate the destination host at '{parsed.hostname}' and treat "
+                    f"'#{parsed.fragment}' purely as a client-side fragment, even though the dot "
+                    "before '#' can make the link resemble one continuous domain name."
+                ),
+                recommendation=(
+                    f"Verify who operates the actual destination hostname ('{parsed.hostname}') "
+                    "and treat text after '#' as a local fragment rather than part of the domain."
+                ),
+                evidence={
+                    "raw_hostname": ctx.raw_hostname,
+                    "normalized_hostname": parsed.hostname,
+                    "dot_before_fragment": True,
+                    "registered_domain": parsed.registered_domain,
+                },
+            )
+        ]
+
+    return [
+        Finding(
+            rule_id="TRAILING_DOT_HOSTNAME",
+            title="Hostname contains trailing root dot notation",
+            category="domain_structure",
+            severity="low",
+            description=(
+                f"The submitted hostname ('{ctx.raw_hostname}') ended with a trailing dot ('.'), "
+                f"which was normalized to '{parsed.hostname}'. While trailing root dots are "
+                "valid DNS notation, they are unusual in everyday links and can obscure domain boundaries."
+            ),
+            recommendation=(
+                f"Confirm the intended destination domain ('{parsed.hostname}') before trusting the link."
+            ),
+            evidence={
+                "raw_hostname": ctx.raw_hostname,
+                "normalized_hostname": parsed.hostname,
+                "dot_before_fragment": False,
+                "registered_domain": parsed.registered_domain,
+            },
+        )
+    ]
+
+
+def rule_single_label_hostname(
+    ctx: URLAnalysisContext, config: AnalyzerConfig
+) -> list[Finding]:
+    """Flag single-label hostnames lacking a public domain suffix (excluding localhost)."""
+    parsed = ctx.parsed
+    if parsed.is_ip_address or not parsed.hostname:
+        return []
+    if "." in parsed.hostname or parsed.hostname == "localhost":
+        return []
+
+    return [
+        Finding(
+            rule_id="SINGLE_LABEL_HOSTNAME",
+            title="Single-label hostname without a public domain suffix",
+            category="domain_structure",
+            severity="low",
+            description=(
+                f"The hostname '{parsed.hostname}' has only a single label and no top-level domain "
+                "(for example '.com' or '.org'). Single-label hosts cannot be public Internet websites "
+                "and resolve only within local or internal networks."
+            ),
+            recommendation=(
+                "Only proceed if you intentionally opened an internal or local-network resource."
+            ),
+            evidence={"hostname": parsed.hostname},
+        )
+    ]
+
+
+def rule_fragment_context(
+    ctx: URLAnalysisContext, config: AnalyzerConfig
+) -> list[Finding]:
+    """Inspect non-empty URL fragments contextually without conflating them with the hostname."""
+    parsed = ctx.parsed
+    if not parsed.fragment:
+        return []
+
+    frag = parsed.fragment.strip()
+    if not frag:
+        return []
+
+    frag_lower = frag.lower()
+    frag_tokens = [tok for tok in _TOKEN_SPLIT_RE.split(frag_lower.strip("/")) if tok]
+
+    lure_terms = sorted(
+        {
+            tok
+            for tok in frag_tokens
+            if tok in config.path_context_keywords or tok in config.security_lure_tokens
+        }
+    )
+    domain_candidates = _FRAGMENT_DOMAIN_TOKEN_RE.findall(frag_lower)
+    domain_like_tokens = [
+        cand
+        for cand in domain_candidates
+        if cand.split(".")[-1].isalpha() and len(cand.split(".")[-1]) >= 2
+    ]
+
+    has_embedded_url = bool(
+        _EXPLICIT_URL_PREFIX_RE.search(frag)
+        or "http://" in frag_lower
+        or "https://" in frag_lower
+    )
+    has_at_host = bool(_FRAGMENT_AT_HOST_RE.search(frag_lower))
+    has_unusual_tld_in_frag = any(
+        cand.split(".")[-1] in config.unusual_tlds for cand in domain_like_tokens
+    )
+    has_brand_in_frag = any(tok in config.brand_references for tok in frag_tokens)
+    trailing_dot_before_frag = bool(
+        (parsed.has_trailing_dot or ctx.raw_hostname.endswith("."))
+        and _TRAILING_DOT_BEFORE_FRAGMENT_RE.match(parsed.original_url)
+    )
+
+    is_domain_continuation_risk = bool(
+        domain_like_tokens
+        and (
+            lure_terms
+            or has_unusual_tld_in_frag
+            or has_brand_in_frag
+            or trailing_dot_before_frag
+        )
+    )
+    is_elevated = has_embedded_url or has_at_host or is_domain_continuation_risk
+
+    if is_elevated:
+        return [
+            Finding(
+                rule_id="SUSPICIOUS_FRAGMENT_PATTERN",
+                title="Domain-like, redirect, or credential pattern inside URL fragment",
+                category="path_and_query",
+                severity="medium",
+                description=(
+                    f"The URL fragment ('#{frag}') contains domain-like, redirect, or security "
+                    f"wording even though '#' fragments do not change the destination host "
+                    f"('{parsed.hostname}'). Attackers sometimes place familiar domains or "
+                    "login wording after '#' to confuse readers about the actual website."
+                ),
+                recommendation=(
+                    f"Remember that browsers connect to '{parsed.hostname}', not '{frag}'. "
+                    "Verify the true hostname before trusting this link."
+                ),
+                evidence={
+                    "fragment_lure_terms": lure_terms,
+                    "fragment_domain_tokens": domain_like_tokens,
+                    "has_embedded_url": has_embedded_url,
+                    "destination_hostname": parsed.hostname,
+                },
+            )
+        ]
+
+    if lure_terms:
+        return [
+            Finding(
+                rule_id="SUSPICIOUS_FRAGMENT_PATTERN",
+                title="Account or login-related wording inside URL fragment",
+                category="path_and_query",
+                severity="low",
+                description=(
+                    f"The URL fragment ('#{frag}') includes account or authentication wording "
+                    f"({', '.join(lure_terms)}). Web apps commonly use fragments for client-side "
+                    "navigation, so this is only a contextual reminder to verify the host."
+                ),
+                recommendation=(
+                    f"Confirm that '{parsed.hostname}' is the expected domain before signing in."
+                ),
+                evidence={
+                    "fragment_lure_terms": lure_terms,
+                    "fragment_domain_tokens": [],
+                    "has_embedded_url": False,
+                    "destination_hostname": parsed.hostname,
+                },
+            )
+        ]
+
+    return []
+
+
 DEFAULT_RULES: tuple[RuleFunc, ...] = (
     rule_ip_hostname,
     rule_authority_userinfo,
+    rule_trailing_dot_hostname,
+    rule_single_label_hostname,
     rule_punycode_idn,
     rule_brand_impersonation,
     rule_hostname_security_lure,
@@ -871,6 +1076,7 @@ DEFAULT_RULES: tuple[RuleFunc, ...] = (
     rule_url_length,
     rule_http_protocol,
     rule_suspicious_path_or_query,
+    rule_fragment_context,
 )
 
 

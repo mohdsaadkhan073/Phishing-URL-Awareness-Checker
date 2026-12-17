@@ -197,3 +197,22 @@ class TestHybridAPIIntegration:
         ctx = parse_and_validate_url("https://example.com")
         with pytest.raises(MLArtifactError, match="non-finite"):
             clf.predict(ctx)
+
+    def test_ml_features_isolate_fragment_from_hostname_metrics(self):
+        from backend.ml.feature_extractor import extract_feature_dict
+
+        case_a = parse_and_validate_url("https://hello.secure.login.xyz")
+        case_b = parse_and_validate_url("https://hello.secure.#login.xyz")
+
+        feats_a = extract_feature_dict(case_a)
+        feats_b = extract_feature_dict(case_b)
+
+        assert feats_a["hostname_length"] == 22.0
+        assert feats_a["subdomain_count"] == 2.0
+        assert feats_a["lure_token_count_host"] == 2.0
+
+        # Fragment must not leak into hostname, subdomain, or path/query features.
+        assert feats_b["hostname_length"] == 12.0
+        assert feats_b["subdomain_count"] == 0.0
+        assert feats_b["lure_token_count_host"] == 0.0
+        assert feats_b["effective_url_char_len"] == 13.0

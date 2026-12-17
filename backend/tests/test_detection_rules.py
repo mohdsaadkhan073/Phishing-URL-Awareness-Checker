@@ -267,3 +267,39 @@ class TestGeneralizationAndConfigurability:
         assert findings["POTENTIAL_BRAND_IMPERSONATION"].evidence.get(
             "matched_lure_tokens"
         ) == ["login", "secure", "verify"]
+
+    def test_fragment_boundary_and_trailing_dot_detection_rules(self):
+        case_a = _findings_by_id("https://hello.secure.login.xyz")
+        assert set(case_a.keys()) == {
+            "HOSTNAME_SECURITY_LURE",
+            "EXCESSIVE_SUBDOMAINS",
+            "UNUSUAL_TLD",
+        }
+
+        case_b = _findings_by_id("https://hello.secure.#login.xyz")
+        assert "TRAILING_DOT_HOSTNAME" in case_b
+        assert case_b["TRAILING_DOT_HOSTNAME"].severity == "medium"
+        assert case_b["TRAILING_DOT_HOSTNAME"].evidence["dot_before_fragment"] is True
+        assert "SUSPICIOUS_FRAGMENT_PATTERN" in case_b
+        assert case_b["SUSPICIOUS_FRAGMENT_PATTERN"].severity == "medium"
+        # Hostname rules must never conflate fragment content with hostname.
+        assert "UNUSUAL_TLD" not in case_b
+        assert "EXCESSIVE_SUBDOMAINS" not in case_b
+
+        trailing_only = _findings_by_id("https://example.com.")
+        assert list(trailing_only.keys()) == ["TRAILING_DOT_HOSTNAME"]
+        assert trailing_only["TRAILING_DOT_HOSTNAME"].severity == "low"
+
+        single_label = _findings_by_id("https://example")
+        assert list(single_label.keys()) == ["SINGLE_LABEL_HOSTNAME"]
+        assert single_label["SINGLE_LABEL_HOSTNAME"].severity == "low"
+
+        # Ordinary fragments must not produce warnings.
+        assert _rule_ids("https://example.com/page#section") == []
+        assert _rule_ids("https://example.com/#") == []
+        assert _rule_ids("https://example.com/path##fragment") == []
+
+        # Login fragment is strictly contextual low severity.
+        frag_login = _findings_by_id("https://example.com/#login")
+        assert list(frag_login.keys()) == ["SUSPICIOUS_FRAGMENT_PATTERN"]
+        assert frag_login["SUSPICIOUS_FRAGMENT_PATTERN"].severity == "low"

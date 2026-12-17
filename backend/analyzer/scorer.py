@@ -40,6 +40,9 @@ DEFAULT_RULE_WEIGHTS: dict[str, dict[str, int]] = {
     "EXTREMELY_LONG_URL": {"high": 14, "medium": 10, "low": 6, "info": 2},
     "UNUSUALLY_LONG_URL": {"high": 8, "medium": 6, "low": 5, "info": 1},
     "SUSPICIOUS_PATH_OR_QUERY": {"high": 18, "medium": 12, "low": 5, "info": 1},
+    "TRAILING_DOT_HOSTNAME": {"high": 20, "medium": 15, "low": 5, "info": 1},
+    "SINGLE_LABEL_HOSTNAME": {"high": 18, "medium": 12, "low": 5, "info": 1},
+    "SUSPICIOUS_FRAGMENT_PATTERN": {"high": 18, "medium": 12, "low": 5, "info": 1},
     "INSECURE_HTTP_SCHEME": {"high": 10, "medium": 7, "low": 5, "info": 1},
 }
 
@@ -59,12 +62,15 @@ RULE_TO_GROUP: dict[str, str] = {
     "PUNYCODE_IDN": "hostname_deception",
     "EXCESSIVE_SUBDOMAINS": "hostname_deception",
     "UNUSUAL_TLD": "hostname_deception",
+    "TRAILING_DOT_HOSTNAME": "hostname_deception",
+    "SINGLE_LABEL_HOSTNAME": "hostname_deception",
     "IP_HOSTNAME": "host_identity_authority",
     "AUTHORITY_USERINFO": "host_identity_authority",
     "URL_SHORTENER": "host_identity_authority",
     "EXTREMELY_LONG_URL": "url_length_and_path",
     "UNUSUALLY_LONG_URL": "url_length_and_path",
     "SUSPICIOUS_PATH_OR_QUERY": "url_length_and_path",
+    "SUSPICIOUS_FRAGMENT_PATTERN": "url_length_and_path",
     "INSECURE_HTTP_SCHEME": "transport_security",
 }
 
