@@ -1,0 +1,29 @@
+{
+  "_metadata": {
+    "description": "Public suffixes configured for low-severity scrutiny notices.",
+    "source": "Manually curated list of low-cost or commonly scrutinized extensions.",
+    "limitations": [
+      "Many legitimate websites operate on these extensions; a TLD alone is never proof of phishing.",
+      "Phishing campaigns frequently use mainstream extensions such as .com, .net, and .org."
+    ]
+  },
+  "tlds": [
+    "tk",
+    "ml",
+    "ga",
+    "cf",
+    "gq",
+    "xyz",
+    "top",
+    "click",
+    "work",
+    "zip",
+    "mov",
+    "cam",
+    "icu",
+    "buzz",
+    "rest",
+    "cfd",
+    "sbs"
+  ]
+}

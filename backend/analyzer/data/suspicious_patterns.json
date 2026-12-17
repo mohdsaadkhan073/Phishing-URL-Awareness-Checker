@@ -1,0 +1,73 @@
+{
+  "_metadata": {
+    "description": "Configurable English-language security lure terms and query parameter categories.",
+    "source": "Manually curated terminology commonly seen in authentication, account, and redirect URLs.",
+    "limitations": [
+      "English-centric; non-English phishing lures or novel phrasing will not match keyword sets.",
+      "Legitimate websites routinely use these path terms and query parameter names."
+    ]
+  },
+  "security_lure_tokens": [
+    "login",
+    "signin",
+    "verify",
+    "verification",
+    "secure",
+    "security",
+    "account",
+    "update",
+    "support",
+    "billing",
+    "auth",
+    "confirm",
+    "wallet",
+    "check",
+    "portal",
+    "recover",
+    "unlock"
+  ],
+  "path_context_keywords": [
+    "login",
+    "signin",
+    "sign-in",
+    "verify",
+    "verification",
+    "account",
+    "password",
+    "reset",
+    "billing",
+    "payment",
+    "wallet",
+    "confirm",
+    "unlock",
+    "suspend",
+    "security-check",
+    "auth"
+  ],
+  "redirect_param_names": [
+    "redirect",
+    "redirect_uri",
+    "redirect_url",
+    "next",
+    "url",
+    "return",
+    "return_to",
+    "dest",
+    "destination",
+    "continue",
+    "goto",
+    "target"
+  ],
+  "sensitive_param_names": [
+    "password",
+    "passwd",
+    "pwd",
+    "pass",
+    "otp",
+    "pin",
+    "cvv",
+    "ssn",
+    "secret",
+    "token"
+  ]
+}

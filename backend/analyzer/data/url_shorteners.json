@@ -1,0 +1,27 @@
+{
+  "_metadata": {
+    "description": "Known third-party URL-shortening registered domains.",
+    "source": "Manually curated list of common public URL shortening services.",
+    "limitations": [
+      "Identifying shorteners without following HTTP redirects inherently requires a maintained domain list.",
+      "Branded corporate shorteners or newly created shortener domains outside this list will not be flagged."
+    ]
+  },
+  "domains": [
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "ow.ly",
+    "is.gd",
+    "buff.ly",
+    "rb.gy",
+    "shorturl.at",
+    "cutt.ly",
+    "rebrand.ly",
+    "tiny.cc",
+    "s.id",
+    "v.gd",
+    "lnkd.in"
+  ]
+}

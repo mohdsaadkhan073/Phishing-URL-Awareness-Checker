@@ -1,0 +1,107 @@
+"""Pydantic data models for the Phase 1 URL Analysis Engine and FastAPI API."""
+
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, Field, field_validator
+
+
+MAX_REQUEST_URL_CHARS = 8192
+
+
+class AnalyzeRequest(BaseModel):
+    """Request payload for URL analysis."""
+
+    url: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_REQUEST_URL_CHARS,
+        description="The HTTP or HTTPS URL submitted for static analysis.",
+    )
+
+    @field_validator("url")
+    @classmethod
+    def reject_empty_string(cls, value: str) -> str:
+        """Ensure submitted URL is not empty or whitespace-only."""
+        if not value or not value.strip():
+            raise ValueError("URL must not be empty or whitespace-only.")
+        return value
+
+
+class ParsedURL(BaseModel):
+    """Publicly returned parsed and normalized URL components."""
+
+    original_url: str
+    normalized_url: str
+    scheme: str
+    hostname: str
+    ascii_hostname: Optional[str] = None
+    unicode_hostname: Optional[str] = None
+    registered_domain: Optional[str] = None
+    public_suffix: Optional[str] = None
+    subdomain: Optional[str] = None
+    port: Optional[int] = None
+    path: str
+    query_parameter_names: list[str] = Field(default_factory=list)
+    fragment: Optional[str] = None
+    url_length: int
+    is_ip_address: bool
+    ip_version: Optional[int] = None
+    has_credentials: bool
+
+
+class Finding(BaseModel):
+    """Structured warning/contextual finding returned by a detection rule."""
+
+    rule_id: str
+    title: str
+    category: str
+    severity: Literal["info", "low", "medium", "high"]
+    description: str
+    recommendation: str
+    evidence: Optional[dict[str, Any]] = None
+
+
+class ReputationStatus(BaseModel):
+    """Placeholder reputation object until Phase 3 threat intelligence integration."""
+
+    status: Literal["not_checked"] = "not_checked"
+    message: str = (
+        "External threat intelligence check was not performed during static analysis."
+    )
+
+
+class MLAssessment(BaseModel):
+    """Advisory offline lexical ML classification output, separate from deterministic rules."""
+
+    status: Literal["available", "unavailable"]
+    prediction: Optional[Literal["benign_like", "phishing_like"]] = None
+    phishing_likelihood: Optional[float] = None
+    threshold: Optional[float] = None
+    model_name: Optional[str] = None
+    model_version: Optional[str] = None
+    calibration_method: Optional[str] = None
+    feature_schema_version: Optional[str] = None
+    message: str
+
+
+class AnalyzeResponse(BaseModel):
+    """Structured Phase 1.2 hybrid analysis response for POST /api/analyze."""
+
+    url: str
+    parsed_url: ParsedURL
+    findings: list[Finding]
+    total_findings: int
+    analysis_status: Literal["completed"] = "completed"
+    ml_assessment: MLAssessment
+    reputation: ReputationStatus
+    disclaimer: str = (
+        "This tool identifies potential URL warning signs using static heuristics "
+        "and an advisory offline lexical ML model; it does not guarantee phishing "
+        "detection or website safety."
+    )
+
+
+class HealthResponse(BaseModel):
+    """Health-check response schema."""
+
+    status: Literal["ok"] = "ok"
+    application: str = "Phishing URL Awareness Checker"

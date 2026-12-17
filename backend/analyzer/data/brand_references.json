@@ -1,0 +1,34 @@
+{
+  "_metadata": {
+    "description": "Curated sample mapping of recognizable brands to their known official registered domains.",
+    "source": "Manually curated starter reference set for cybersecurity awareness demonstrations.",
+    "limitations": [
+      "Not exhaustive; unlisted brands are not checked by brand-impersonation lookup.",
+      "Regional ccTLDs or newly acquired official domains outside this list may not be recognized as official."
+    ]
+  },
+  "brands": {
+    "paypal": ["paypal.com", "paypal.me"],
+    "google": ["google.com", "google.co.uk", "googleapis.com", "youtube.com"],
+    "microsoft": [
+      "microsoft.com",
+      "live.com",
+      "outlook.com",
+      "office.com",
+      "microsoftonline.com"
+    ],
+    "apple": ["apple.com", "icloud.com"],
+    "amazon": ["amazon.com", "amazon.co.uk", "amazon.in", "amazon.de"],
+    "facebook": ["facebook.com", "fb.com"],
+    "instagram": ["instagram.com"],
+    "netflix": ["netflix.com"],
+    "linkedin": ["linkedin.com"],
+    "github": ["github.com"],
+    "dropbox": ["dropbox.com"],
+    "chase": ["chase.com"],
+    "bankofamerica": ["bankofamerica.com"],
+    "wellsfargo": ["wellsfargo.com"],
+    "dhl": ["dhl.com"],
+    "fedex": ["fedex.com"]
+  }
+}
