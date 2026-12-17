@@ -72,6 +72,39 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--bg-secondary);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f4738 #151814;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #151814;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #3f4738 0%, #2f362a 100%);
+  border-radius: 999px;
+  border: 2px solid #151814;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-lime);
+  border-color: #151814;
+}
+
+*::-webkit-scrollbar-corner {
+  background: #151814;
 }
 
 a {

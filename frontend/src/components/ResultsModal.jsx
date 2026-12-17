@@ -5,6 +5,7 @@ import {
   Clock,
   Cpu,
   Database,
+  Download,
   Globe,
   Info,
   ListChecks,
@@ -13,10 +14,12 @@ import {
   ShieldX,
   X,
 } from 'lucide-react';
+import { downloadAnalysisPdf } from '../utils/pdfReport';
 import {
   formatCacheLabel,
   formatMlShortLabel,
   formatReputationShortLabel,
+  formatRiskPredictionLabel,
   formatUtcTimestamp,
   getOverallVerdictHeading,
 } from '../utils/statusLabels';
@@ -28,6 +31,7 @@ import RecommendationsPanel from './RecommendationsPanel';
 import ReputationCard from './ReputationCard';
 import RiskAssessmentCard from './RiskAssessmentCard';
 import ThreatScanIcon from './ThreatScanIcon';
+import TooltipHint from './TooltipHint';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -234,15 +238,26 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
             </div>
           </div>
 
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="icon-btn modal-close"
-            onClick={triggerClose}
-            aria-label="Close detailed report"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
+          <div className="modal-header-actions">
+            <button
+              type="button"
+              className="icon-btn modal-download-btn"
+              onClick={() => downloadAnalysisPdf(analysis)}
+              aria-label="Download PDF report"
+              title="Download PDF report"
+            >
+              <Download size={18} aria-hidden="true" />
+            </button>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              className="icon-btn modal-close"
+              onClick={triggerClose}
+              aria-label="Close detailed report"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="results-tablist" role="tablist" aria-label="Analysis report sections">
@@ -294,9 +309,16 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                       <h3 className="overview-verdict-title">{verdict}</h3>
                     </div>
                   </div>
-                  <span className={`risk-badge risk-badge--${tone}`}>
-                    <span>{risk.risk_level} Warning Level</span>
-                  </span>
+                  <div className="overview-badge-group">
+                    <span className={`risk-badge risk-badge--${tone}`}>
+                      <span>{formatRiskPredictionLabel(risk.risk_level)}</span>
+                    </span>
+                    <TooltipHint
+                      text={risk.uncertainty_note}
+                      label="Heuristic score and ML uncertainty details"
+                      position="bottom"
+                    />
+                  </div>
                 </div>
 
                 <div className="score-showcase">
@@ -332,7 +354,6 @@ export default function ResultsModal({ isOpen, analysis, onClose }) {
                 </div>
 
                 <p className="risk-summary">{risk.summary}</p>
-                <p className="uncertainty-note">{risk.uncertainty_note}</p>
               </section>
 
               <div className="summary-meta-grid">

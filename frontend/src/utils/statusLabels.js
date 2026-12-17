@@ -43,6 +43,21 @@ export function formatUtcTimestamp(isoString) {
   return `${isoString.replace('T', ' ').slice(0, 19)} UTC`;
 }
 
+export function formatRiskPredictionLabel(riskLevel) {
+  switch (riskLevel) {
+    case 'Low':
+      return 'Prediction: Safe';
+    case 'Moderate':
+      return 'Prediction: Caution';
+    case 'High':
+      return 'Prediction: Suspicious';
+    case 'Very High':
+      return 'Prediction: High Risk';
+    default:
+      return 'Prediction: Unknown';
+  }
+}
+
 export function getOverallVerdictHeading(riskLevel) {
   switch (riskLevel) {
     case 'Low':

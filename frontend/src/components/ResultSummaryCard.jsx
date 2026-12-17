@@ -14,6 +14,7 @@ import {
   formatCacheLabel,
   formatMlShortLabel,
   formatReputationShortLabel,
+  formatRiskPredictionLabel,
   getOverallVerdictHeading,
 } from '../utils/statusLabels';
 import { getRiskTokenKey } from '../utils/urlValidation';
@@ -54,7 +55,7 @@ export default function ResultSummaryCard({ analysis, onOpenDetails }) {
           <div className="summary-badges-row">
             <span className={`risk-badge risk-badge--${tone}`}>
               <RiskIcon riskLevel={risk.risk_level} />
-              <span>{risk.risk_level} Warning Level</span>
+              <span>{formatRiskPredictionLabel(risk.risk_level)}</span>
             </span>
             <span
               className={`cache-pill ${cacheStatus === 'hit' ? 'cache-pill--hit' : 'cache-pill--miss'}`}

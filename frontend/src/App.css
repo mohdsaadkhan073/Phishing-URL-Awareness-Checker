@@ -624,6 +624,42 @@
   transform: translateY(0) scale(1);
 }
 
+.tooltip-pos--bottom .hover-tooltip {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform: translateY(-6px) scale(0.97);
+}
+
+.tooltip-pos--bottom:hover .hover-tooltip,
+.tooltip-pos--bottom:focus-within .hover-tooltip {
+  transform: translateY(0) scale(1);
+}
+
+.overview-badge-group,
+.basis-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+}
+
+.modal-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.modal-download-btn {
+  color: var(--accent-lime);
+  border-color: rgba(198, 243, 106, 0.36);
+}
+
+.modal-download-btn:hover:not(:disabled) {
+  background: rgba(198, 243, 106, 0.14);
+  border-color: var(--accent-lime);
+  box-shadow: 0 0 18px rgba(198, 243, 106, 0.4);
+}
+
 .consent-toggle-wrap {
   position: relative;
   display: inline-flex;
@@ -2049,7 +2085,8 @@
 /* Detailed Tabbed Results Modal */
 .modal-panel--wide {
   max-width: 980px;
-  max-height: 90vh;
+  height: 82vh;
+  max-height: 82vh;
 }
 
 .results-modal-title-wrap {
@@ -2059,11 +2096,13 @@
 .results-tablist {
   display: flex;
   flex-wrap: nowrap;
+  justify-content: safe center;
   overflow-x: auto;
-  gap: 0.4rem;
+  gap: 0.45rem;
   padding: 0.7rem 1.25rem;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-secondary);
+  flex-shrink: 0;
 }
 
 .results-tab {
@@ -2090,14 +2129,15 @@
 .results-tab:hover {
   color: var(--text-primary);
   background: var(--bg-card);
-  border-color: var(--border-subtle);
+  border-color: rgba(198, 243, 106, 0.3);
+  box-shadow: 0 0 12px rgba(198, 243, 106, 0.12);
 }
 
 .results-tab--active {
   color: var(--accent-lime);
   background: rgba(198, 243, 106, 0.12);
-  border-color: rgba(198, 243, 106, 0.45);
-  box-shadow: 0 0 14px rgba(198, 243, 106, 0.18);
+  border-color: rgba(198, 243, 106, 0.48);
+  box-shadow: 0 0 16px rgba(198, 243, 106, 0.22);
 }
 
 .tab-count-pill {
@@ -2111,7 +2151,45 @@
 }
 
 .results-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   background: var(--bg-main);
+}
+
+/* Glowy hover effects on Detailed Report popup subsections */
+.results-modal-body .panel-card:hover {
+  border-color: rgba(198, 243, 106, 0.42);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 26px rgba(198, 243, 106, 0.13);
+}
+
+.results-modal-body .metric-box:hover,
+.results-modal-body .mini-metric:hover,
+.results-modal-body .vt-stat:hover,
+.results-modal-body .kv-item:hover,
+.results-modal-body .score-showcase:hover {
+  border-color: rgba(198, 243, 106, 0.42);
+  box-shadow: 0 0 18px rgba(198, 243, 106, 0.14);
+}
+
+.results-modal-body .finding-item:hover {
+  border-color: rgba(198, 243, 106, 0.45);
+  box-shadow: 0 6px 24px rgba(198, 243, 106, 0.14);
+}
+
+.results-modal-body .overview-reason-item {
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.2s ease, transform 0.2s var(--ease-spring),
+    box-shadow 0.2s ease;
+}
+
+.results-modal-body .overview-reason-item:hover {
+  background: rgba(198, 243, 106, 0.06);
+  box-shadow: 0 0 14px rgba(198, 243, 106, 0.08);
+  transform: translateX(4px);
 }
 
 .overview-stack {
@@ -2388,7 +2466,8 @@
 
   .modal-panel--wide {
     max-width: 100%;
-    max-height: 95vh;
+    height: 94vh;
+    max-height: 94vh;
   }
 
   .results-tablist {

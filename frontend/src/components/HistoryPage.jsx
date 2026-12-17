@@ -24,6 +24,7 @@ import {
   formatCacheLabel,
   formatMlShortLabel,
   formatReputationShortLabel,
+  formatRiskPredictionLabel,
   formatUtcTimestamp,
 } from '../utils/statusLabels';
 import { getRiskTokenKey } from '../utils/urlValidation';
@@ -319,7 +320,7 @@ export default function HistoryPage({ onOpenAnalysis }) {
                   <div className="history-badges">
                     <span className={`risk-badge risk-badge--${tone}`}>
                       <span>
-                        {item.risk_level} ({item.risk_score}/100)
+                        {formatRiskPredictionLabel(item.risk_level)} ({item.risk_score}/100)
                       </span>
                     </span>
                     <span

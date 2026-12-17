@@ -1,4 +1,5 @@
-import { CheckSquare, Info } from 'lucide-react';
+import { CheckSquare } from 'lucide-react';
+import TooltipHint from './TooltipHint';
 
 export default function RecommendationsPanel({ recommendations = [], disclaimer }) {
   return (
@@ -10,7 +11,14 @@ export default function RecommendationsPanel({ recommendations = [], disclaimer 
             Recommended Precautions
           </h2>
         </div>
-        <CheckSquare size={18} className="panel-icon" aria-hidden="true" />
+        <div className="overview-badge-group">
+          <TooltipHint
+            text={disclaimer}
+            label="Analysis disclaimer and scope limits"
+            position="top"
+          />
+          <CheckSquare size={18} className="panel-icon" aria-hidden="true" />
+        </div>
       </div>
 
       {recommendations.length > 0 && (
@@ -22,13 +30,6 @@ export default function RecommendationsPanel({ recommendations = [], disclaimer 
             </li>
           ))}
         </ul>
-      )}
-
-      {disclaimer && (
-        <div className="disclaimer-box">
-          <Info size={16} className="disclaimer-icon" aria-hidden="true" />
-          <p className="disclaimer-text">{disclaimer}</p>
-        </div>
       )}
     </section>
   );

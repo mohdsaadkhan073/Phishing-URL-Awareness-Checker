@@ -8,7 +8,9 @@ import {
   ShieldCheck,
   ShieldX,
 } from 'lucide-react';
+import { formatRiskPredictionLabel } from '../utils/statusLabels';
 import { getRiskTokenKey } from '../utils/urlValidation';
+import TooltipHint from './TooltipHint';
 
 function RiskLevelIcon({ riskLevel }) {
   switch (riskLevel) {
@@ -51,10 +53,17 @@ export default function RiskAssessmentCard({
               Risk Score Breakdown ({riskAssessment.score} / {maxScore})
             </h3>
           </div>
-          <span className={`risk-badge risk-badge--${tone}`}>
-            <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
-            <span>{riskAssessment.risk_level} Warning Level</span>
-          </span>
+          <div className="overview-badge-group">
+            <span className={`risk-badge risk-badge--${tone}`}>
+              <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
+              <span>{formatRiskPredictionLabel(riskAssessment.risk_level)}</span>
+            </span>
+            <TooltipHint
+              text={riskAssessment.scoring_basis?.explanation}
+              label="How heuristic and ML points are combined"
+              position="bottom"
+            />
+          </div>
         </div>
 
         <div className="score-breakdown-grid">
@@ -78,7 +87,6 @@ export default function RiskAssessmentCard({
 
         {riskAssessment.scoring_basis && (
           <div className="basis-details">
-            <p className="basis-explanation">{riskAssessment.scoring_basis.explanation}</p>
             {groups.length > 0 ? (
               <div className="table-scroll">
                 <table className="basis-table">
@@ -126,10 +134,17 @@ export default function RiskAssessmentCard({
           </h2>
         </div>
 
-        <span className={`risk-badge risk-badge--${tone}`}>
-          <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
-          <span>{riskAssessment.risk_level} Warning Level</span>
-        </span>
+        <div className="overview-badge-group">
+          <span className={`risk-badge risk-badge--${tone}`}>
+            <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
+            <span>{formatRiskPredictionLabel(riskAssessment.risk_level)}</span>
+          </span>
+          <TooltipHint
+            text={riskAssessment.uncertainty_note}
+            label="Heuristic score and ML uncertainty details"
+            position="bottom"
+          />
+        </div>
       </div>
 
       <div className="score-showcase">
@@ -184,28 +199,30 @@ export default function RiskAssessmentCard({
         </div>
       </div>
 
-      {riskAssessment.uncertainty_note && (
-        <p className="uncertainty-note">{riskAssessment.uncertainty_note}</p>
-      )}
-
       <div className="basis-toggle-wrap">
-        <button
-          type="button"
-          className="text-toggle-btn"
-          onClick={() => setShowBasis((prev) => !prev)}
-          aria-expanded={showBasis}
-        >
-          <span>Score calculation breakdown</span>
-          {showBasis ? (
-            <ChevronUp size={15} aria-hidden="true" />
-          ) : (
-            <ChevronDown size={15} aria-hidden="true" />
-          )}
-        </button>
+        <div className="basis-toggle-row">
+          <button
+            type="button"
+            className="text-toggle-btn"
+            onClick={() => setShowBasis((prev) => !prev)}
+            aria-expanded={showBasis}
+          >
+            <span>Score calculation breakdown</span>
+            {showBasis ? (
+              <ChevronUp size={15} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={15} aria-hidden="true" />
+            )}
+          </button>
+          <TooltipHint
+            text={riskAssessment.scoring_basis?.explanation}
+            label="How heuristic and ML points are combined"
+            position="top"
+          />
+        </div>
 
         {showBasis && riskAssessment.scoring_basis && (
           <div className="basis-details">
-            <p className="basis-explanation">{riskAssessment.scoring_basis.explanation}</p>
             {groups.length > 0 ? (
               <div className="table-scroll">
                 <table className="basis-table">

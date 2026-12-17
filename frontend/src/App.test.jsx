@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import MlAssessmentCard from './components/MlAssessmentCard';
 import ReputationCard from './components/ReputationCard';
+import { buildPdfFilename, generateAnalysisPdfBlob } from './utils/pdfReport';
 
 function makeMockAnalyzeResponse(overrides = {}) {
   return {
@@ -212,7 +213,9 @@ describe('ThreatScan Frontend Dashboard', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('ThreatScan Detailed Report')).toBeInTheDocument();
     expect(screen.getAllByText('Potentially risky URL.').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Prediction: Suspicious').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Newly Analyzed').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: /download pdf report/i })).toBeInTheDocument();
 
     // Keyboard navigate across tabs & verify reused components render
     const overviewTab = screen.getByRole('tab', { name: /overview/i });
@@ -563,5 +566,23 @@ describe('ThreatScan Frontend Dashboard', () => {
       />
     );
     expect(screen.getByText(/skipped \(sensitive parameters\)/i)).toBeInTheDocument();
+  });
+
+  it('generates a valid PDF 1.4 report containing full analysis sections', async () => {
+    const sample = makeMockAnalyzeResponse();
+    const filename = buildPdfFilename(sample);
+    expect(filename).toBe('threatscan-report-paypal-login.security-check.example.com.pdf');
+
+    const blob = generateAnalysisPdfBlob(sample);
+    expect(blob.type).toBe('application/pdf');
+    expect(blob.size).toBeGreaterThan(800);
+
+    const text = await blob.text();
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('ThreatScan');
+    expect(text).toContain('Prediction: Suspicious');
+    expect(text).toContain('POTENTIAL_BRAND_IMPERSONATION');
+    expect(text).toContain('xref');
+    expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
   });
 });
