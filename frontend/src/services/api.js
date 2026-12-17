@@ -217,6 +217,19 @@ export function validateAnalyzeResponseShape(data) {
     }
   }
 
+  if (data.cache !== undefined && data.cache !== null) {
+    const cache = data.cache;
+    if (
+      !isPlainObject(cache) ||
+      (cache.status !== 'hit' && cache.status !== 'miss') ||
+      typeof cache.cached_at !== 'string' ||
+      typeof cache.expires_at !== 'string' ||
+      !isFiniteNonNegInt(cache.ttl_seconds)
+    ) {
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -348,6 +361,154 @@ export async function analyzeUrl({ url, includeReputation = false, signal } = {}
       'Backend returned an unexpected or incomplete analysis response format.',
       { status: response.status, code: 'INVALID_RESPONSE_SHAPE' }
     );
+  }
+
+  return payload;
+}
+
+function validateHistoryItemShape(item) {
+  return (
+    isPlainObject(item) &&
+    typeof item.record_id === 'string' &&
+    typeof item.created_at_utc === 'string' &&
+    typeof item.safe_url === 'string' &&
+    typeof item.hostname === 'string' &&
+    typeof item.risk_score === 'number' &&
+    VALID_RISK_LEVELS.has(item.risk_level) &&
+    typeof item.category_label === 'string' &&
+    typeof item.ml_status === 'string' &&
+    isFiniteNonNegInt(item.total_findings) &&
+    typeof item.reputation_status === 'string' &&
+    (item.cache_status === 'hit' || item.cache_status === 'miss')
+  );
+}
+
+async function requestJson(endpoint, options = {}) {
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      ...options,
+      headers: {
+        Accept: 'application/json',
+        ...(options.headers || {}),
+      },
+    });
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiClientError(
+      'Unable to connect to the backend analysis server. Verify the FastAPI service is running.',
+      { code: 'NETWORK_ERROR' }
+    );
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiClientError(
+      `Backend returned non-JSON response (HTTP ${response.status}).`,
+      { status: response.status, code: 'INVALID_JSON' }
+    );
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError(extractBackendErrorMessage(payload, response.status), {
+      status: response.status,
+      code: response.status === 400 || response.status === 422 ? 'VALIDATION_ERROR' : 'HTTP_ERROR',
+    });
+  }
+
+  return { payload, status: response.status };
+}
+
+export async function fetchHistory({
+  q = '',
+  limit = 20,
+  offset = 0,
+  sort = 'desc',
+  signal,
+} = {}) {
+  const baseUrl = getApiBaseUrl();
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    sort,
+  });
+  if (q && q.trim()) {
+    params.set('q', q.trim());
+  }
+
+  const { payload, status } = await requestJson(`${baseUrl}/api/history?${params.toString()}`, {
+    method: 'GET',
+    signal,
+  });
+
+  if (
+    !isPlainObject(payload) ||
+    !Array.isArray(payload.items) ||
+    !payload.items.every(validateHistoryItemShape) ||
+    !isFiniteNonNegInt(payload.total)
+  ) {
+    throw new ApiClientError('Backend returned an unexpected history listing response format.', {
+      status,
+      code: 'INVALID_RESPONSE_SHAPE',
+    });
+  }
+
+  return payload;
+}
+
+export async function fetchHistoryRecord(recordId, { signal } = {}) {
+  const baseUrl = getApiBaseUrl();
+  const { payload, status } = await requestJson(
+    `${baseUrl}/api/history/${encodeURIComponent(recordId)}`,
+    { method: 'GET', signal }
+  );
+
+  if (
+    !isPlainObject(payload) ||
+    !validateHistoryItemShape(payload.record) ||
+    !validateAnalyzeResponseShape(payload.analysis)
+  ) {
+    throw new ApiClientError('Backend returned an unexpected history detail response format.', {
+      status,
+      code: 'INVALID_RESPONSE_SHAPE',
+    });
+  }
+
+  return payload;
+}
+
+export async function deleteHistoryRecord(recordId) {
+  const baseUrl = getApiBaseUrl();
+  const { payload, status } = await requestJson(
+    `${baseUrl}/api/history/${encodeURIComponent(recordId)}`,
+    { method: 'DELETE' }
+  );
+
+  if (!isPlainObject(payload) || typeof payload.deleted !== 'boolean') {
+    throw new ApiClientError('Backend returned an unexpected delete response format.', {
+      status,
+      code: 'INVALID_RESPONSE_SHAPE',
+    });
+  }
+
+  return payload;
+}
+
+export async function clearAllHistory() {
+  const baseUrl = getApiBaseUrl();
+  const { payload, status } = await requestJson(`${baseUrl}/api/history`, {
+    method: 'DELETE',
+  });
+
+  if (!isPlainObject(payload) || !isFiniteNonNegInt(payload.deleted_count)) {
+    throw new ApiClientError('Backend returned an unexpected clear-history response format.', {
+      status,
+      code: 'INVALID_RESPONSE_SHAPE',
+    });
   }
 
   return payload;

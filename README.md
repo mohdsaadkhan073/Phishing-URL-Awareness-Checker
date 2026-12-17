@@ -27,9 +27,24 @@ The application communicates uncertainty honestly and never claims guaranteed ph
 .\backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Optional environment variable for VirusTotal reputation lookup (in `.env`, never commit):
+Optional backend environment variables (in `.env`, never commit):
 
-- `VIRUSTOTAL_API_KEY`
+- `VIRUSTOTAL_API_KEY` — Enables opt-in VirusTotal v3 lookup (`GET /api/v3/urls/{id}`).
+- `THREATSCAN_DB_PATH` — Path to the SQLite database file (defaults to `data/threatscan.db`, automatically initialized at startup and ignored by Git).
+- `CACHE_TTL_SECONDS` — Two-minute analysis result cache TTL in seconds (defaults to `120`).
+
+### Backend API & History Endpoints
+
+- `GET /api/health` — Service health check (`status`, `application: "ThreatScan"`).
+- `POST /api/analyze` — Validates and analyzes an HTTP/HTTPS URL (reuses a valid 120s SQLite cache entry when available and records a privacy-redacted history entry).
+- `GET /api/history?q=&limit=20&offset=0&sort=desc` & `GET /api/history/search?q=...` — Paginated, sortable SQLite history search against safe display URLs/domains.
+- `GET /api/history/{record_id}` — Restores a stored summary record and its full original `AnalyzeResponse`.
+- `DELETE /api/history/{record_id}` & `DELETE /api/history` — Deletes one or all history records without invalidating unrelated cache entries.
+
+### Privacy & Retention Policy (Cache & SQLite History)
+
+- **Credentials & Sensitive Tokens:** Embedded authority credentials (`user:pass@host` or `token@host`) are masked to `user:***@host` / `***@host`, and sensitive query/fragment parameters (such as `token`, `password`, `secret`, `api_key`, `otp`, `session`, `email`, JWTs, or 40+ char opaque tokens) are replaced with `REDACTED` before persisting to `analysis_cache` or `analysis_history`.
+- **Browser Storage:** Submitted URLs are never stored in browser `localStorage` or `sessionStorage`.
 
 ### Frontend (React + Vite)
 
@@ -39,6 +54,11 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Workflow:
+
+- **Inspector:** Submit an HTTP/HTTPS URL (with VirusTotal lookup optional via the interactive toggle, off by default). Completed analyses display a compact summary card (`Newly Analyzed` vs `Retrieved from Cache`) and automatically open a 6-tab Detailed Report modal (**Overview**, **URL Analysis**, **Security Findings**, **Machine Learning**, **Reputation**, and **Recommendations & Score**).
+- **History:** Browse, search, paginate, reopen in the tabbed modal, delete single entries, or clear all stored SQLite analyses.
 
 Required frontend environment variable (see `frontend/.env.example`; there is no hardcoded runtime fallback):
 

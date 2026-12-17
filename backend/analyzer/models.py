@@ -184,8 +184,17 @@ class MLExplanation(BaseModel):
     score_contribution: int
 
 
+class CacheMetadata(BaseModel):
+    """Metadata indicating whether an analysis result was freshly computed or cached."""
+
+    status: Literal["hit", "miss"]
+    cached_at: str
+    expires_at: str
+    ttl_seconds: int
+
+
 class AnalyzeResponse(BaseModel):
-    """Structured Phase 2 analysis response for POST /api/analyze."""
+    """Structured analysis response for POST /api/analyze."""
 
     url: str
     parsed_url: ParsedURL
@@ -198,11 +207,65 @@ class AnalyzeResponse(BaseModel):
     ml_explanation: MLExplanation
     recommendations: list[str]
     reputation: ReputationStatus
+    cache: Optional[CacheMetadata] = None
+    history_record_id: Optional[str] = None
     disclaimer: str = (
         "This tool identifies potential URL warning signs using static heuristics "
         "and an advisory offline lexical ML model; it does not guarantee phishing "
         "detection or website safety."
     )
+
+
+class HistorySummaryItem(BaseModel):
+    """Compact privacy-safe summary record returned by history listing endpoints."""
+
+    record_id: str
+    created_at_utc: str
+    safe_url: str
+    safe_normalized_url: str
+    scheme: str
+    hostname: str
+    registered_domain: Optional[str] = None
+    risk_score: int = Field(..., ge=0, le=100)
+    risk_level: Literal["Low", "Moderate", "High", "Very High"]
+    category_label: str
+    deterministic_score: int = Field(..., ge=0, le=100)
+    ml_status: Literal["available", "unavailable"]
+    ml_prediction: Optional[Literal["benign_like", "phishing_like"]] = None
+    total_findings: int = Field(..., ge=0)
+    reputation_status: str
+    cache_status: Literal["hit", "miss"]
+    include_reputation: bool
+
+
+class HistoryListResponse(BaseModel):
+    """Paginated SQLite analysis history listing response."""
+
+    items: list[HistorySummaryItem]
+    total: int
+    limit: int
+    offset: int
+    query: Optional[str] = None
+
+
+class HistoryDetailResponse(BaseModel):
+    """Full history record response restoring original analysis payload."""
+
+    record: HistorySummaryItem
+    analysis: AnalyzeResponse
+
+
+class HistoryDeleteResponse(BaseModel):
+    """Response confirming deletion of a single history record."""
+
+    deleted: bool
+    record_id: str
+
+
+class HistoryClearResponse(BaseModel):
+    """Response confirming deletion of all history records."""
+
+    deleted_count: int
 
 
 class HealthResponse(BaseModel):

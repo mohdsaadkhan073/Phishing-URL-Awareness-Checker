@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import MlAssessmentCard from './components/MlAssessmentCard';
@@ -103,6 +103,13 @@ function makeMockAnalyzeResponse(overrides = {}) {
       message: 'External reputation lookup was not requested.',
     },
     disclaimer: 'Does not guarantee phishing detection or website safety.',
+    cache: {
+      status: 'miss',
+      cached_at: '2026-12-17T06:00:00+00:00',
+      expires_at: '2026-12-17T06:02:00+00:00',
+      ttl_seconds: 120,
+    },
+    history_record_id: '11111111-2222-3333-4444-555555555555',
     ...overrides,
   };
 }
@@ -202,10 +209,41 @@ describe('ThreatScan Frontend Dashboard', () => {
 
     resolveAnalyze({ ok: true, json: async () => mockResp });
 
-    expect(await screen.findByText('High Warning Level')).toBeInTheDocument();
-    expect(screen.getByText('55')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('ThreatScan Detailed Report')).toBeInTheDocument();
+    expect(screen.getAllByText('Potentially risky URL.').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Newly Analyzed').length).toBeGreaterThanOrEqual(2);
+
+    // Keyboard navigate across tabs & verify reused components render
+    const overviewTab = screen.getByRole('tab', { name: /overview/i });
+    overviewTab.focus();
+    fireEvent.keyDown(overviewTab, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: /url analysis/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Parsed URL Structure')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /security findings/i }));
     expect(screen.getByText(/possible paypal lookalike wording/i)).toBeInTheDocument();
-    expect(screen.getByText(/not requested \(opt-in off\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /machine learning/i }));
+    expect(screen.getByText('Machine-Learning Assessment')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /reputation/i }));
+    expect(
+      within(screen.getByRole('tabpanel')).getByText(/not requested \(opt-in off\)/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /recommendations & score/i }));
+    expect(screen.getByText(/risk score breakdown/i)).toBeInTheDocument();
+    expect(screen.getByText('Recommended Precautions')).toBeInTheDocument();
+
+    // Close modal via Escape and reopen via Summary Card button
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    const reopenBtn = screen.getByRole('button', { name: /open detailed report/i });
+    fireEvent.click(reopenBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     const analyzeCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('/api/analyze'));
     expect(analyzeCall).toBeTruthy();
@@ -213,6 +251,139 @@ describe('ThreatScan Frontend Dashboard', () => {
       url: 'http://paypal-login.security-check.example.com/verify-account',
       include_reputation: false,
     });
+  });
+
+  it('distinguishes cached results from newly analyzed and exposes tooltip disclosure', async () => {
+    const cachedResp = makeMockAnalyzeResponse({
+      cache: {
+        status: 'hit',
+        cached_at: '2026-12-17T06:00:00+00:00',
+        expires_at: '2026-12-17T06:02:00+00:00',
+        ttl_seconds: 120,
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).endsWith('/api/health')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'ok', application: 'ThreatScan' }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => cachedResp });
+    });
+
+    render(<App />);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/disclosed to virustotal/i);
+
+    fireEvent.change(screen.getByLabelText(/target url/i), {
+      target: { value: 'http://paypal-login.security-check.example.com/verify-account' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyze url/i }));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getAllByText('Retrieved from Cache').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('supports History page listing, search, opening stored report, single delete, and clear confirmation', async () => {
+    const mockAnalysis = makeMockAnalyzeResponse();
+    const recordId = '11111111-2222-3333-4444-555555555555';
+    let records = [
+      {
+        record_id: recordId,
+        created_at_utc: '2026-12-17T06:00:00+00:00',
+        safe_url: 'http://paypal-login.security-check.example.com/verify-account',
+        safe_normalized_url: 'http://paypal-login.security-check.example.com/verify-account',
+        scheme: 'http',
+        hostname: 'paypal-login.security-check.example.com',
+        registered_domain: 'example.com',
+        risk_score: 55,
+        risk_level: 'High',
+        category_label: 'High risk',
+        deterministic_score: 40,
+        ml_status: 'available',
+        ml_prediction: 'phishing_like',
+        total_findings: 1,
+        reputation_status: 'not_requested',
+        cache_status: 'miss',
+        include_reputation: false,
+      },
+    ];
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url, options = {}) => {
+      const target = String(url);
+      const method = options.method || 'GET';
+      if (target.endsWith('/api/health')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'ok', application: 'ThreatScan' }),
+        });
+      }
+      if (target.includes(`/api/history/${recordId}`) && method === 'GET') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ record: records[0], analysis: mockAnalysis }),
+        });
+      }
+      if (target.includes(`/api/history/${recordId}`) && method === 'DELETE') {
+        records = [];
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ deleted: true, record_id: recordId }),
+        });
+      }
+      if (target.endsWith('/api/history') && method === 'DELETE') {
+        records = [];
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ deleted_count: 1 }),
+        });
+      }
+      if (target.includes('/api/history') && method === 'GET') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: records,
+            total: records.length,
+            limit: 10,
+            offset: 0,
+            query: null,
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${method} ${target}`));
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^history$/i }));
+
+    expect(await screen.findByText('Analysis History')).toBeInTheDocument();
+    expect(
+      await screen.findByText('http://paypal-login.security-check.example.com/verify-account')
+    ).toBeInTheDocument();
+
+    // Search triggers backend query
+    const searchBox = screen.getByLabelText(/search history/i);
+    fireEvent.change(searchBox, { target: { value: 'example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([u]) => String(u).includes('q=example.com'))
+      ).toBe(true);
+    });
+
+    // Open stored report in tabbed ResultsModal
+    fireEvent.click(screen.getByRole('button', { name: /open report/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Clear history confirmation modal -> confirm
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /confirm clear all/i }));
+    expect(await screen.findByText(/history cleared/i)).toBeInTheDocument();
   });
 
   it('preserves user input and displays accessible alert when backend fails', async () => {

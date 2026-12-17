@@ -1,7 +1,9 @@
-import { Activity, BookOpen, Lock, RefreshCw } from 'lucide-react';
+import { Activity, BookOpen, History, Lock, RefreshCw, Search } from 'lucide-react';
 import ThreatScanIcon from './ThreatScanIcon';
 
 export default function Header({
+  activePage = 'inspector',
+  onNavigate,
   healthState,
   onRetryHealth,
   onOpenMethodology,
@@ -28,17 +30,36 @@ export default function Header({
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <a href="#inspector" className="brand-group">
+        <button
+          type="button"
+          className="brand-group brand-button"
+          onClick={() => onNavigate('inspector')}
+        >
           <span className="brand-mark" aria-hidden="true">
             <ThreatScanIcon size={21} />
           </span>
           <span className="brand-name">ThreatScan</span>
-        </a>
+        </button>
 
         <nav className="header-nav" aria-label="Primary">
-          <a href="#inspector" className="nav-link">
-            Inspector
-          </a>
+          <button
+            type="button"
+            className={`nav-button ${activePage === 'inspector' ? 'nav-button--active' : ''}`}
+            onClick={() => onNavigate('inspector')}
+            aria-current={activePage === 'inspector' ? 'page' : undefined}
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Inspector</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-button ${activePage === 'history' ? 'nav-button--active' : ''}`}
+            onClick={() => onNavigate('history')}
+            aria-current={activePage === 'history' ? 'page' : undefined}
+          >
+            <History size={15} aria-hidden="true" />
+            <span>History</span>
+          </button>
           <button
             type="button"
             className="nav-button"

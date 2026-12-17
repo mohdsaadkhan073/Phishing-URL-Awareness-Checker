@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Footer from './components/Footer';
-import FindingsPanel from './components/FindingsPanel';
 import Header from './components/Header';
+import HistoryPage from './components/HistoryPage';
 import InfoModal from './components/InfoModal';
-import MlAssessmentCard from './components/MlAssessmentCard';
 import NotificationBanner from './components/NotificationBanner';
-import ParsedUrlSummary from './components/ParsedUrlSummary';
-import RecommendationsPanel from './components/RecommendationsPanel';
-import ReputationCard from './components/ReputationCard';
-import RiskAssessmentCard from './components/RiskAssessmentCard';
+import ResultSummaryCard from './components/ResultSummaryCard';
+import ResultsModal from './components/ResultsModal';
 import ThreatScanIcon from './components/ThreatScanIcon';
 import UrlAnalyzerForm from './components/UrlAnalyzerForm';
 import { analyzeUrl, checkBackendHealth } from './services/api';
@@ -16,12 +13,15 @@ import { validateUrlInput } from './utils/urlValidation';
 import './App.css';
 
 export default function App() {
+  const [activePage, setActivePage] = useState('inspector');
   const [urlInput, setUrlInput] = useState('');
   const [includeReputation, setIncludeReputation] = useState(false);
   const [validationError, setValidationError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [notification, setNotification] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [modalAnalysis, setModalAnalysis] = useState(null);
+  const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
   const [healthState, setHealthState] = useState({
     status: 'checking',
@@ -94,6 +94,8 @@ export default function App() {
     setValidationError(null);
     setNotification(null);
     setAnalysisResult(null);
+    setModalAnalysis(null);
+    setIsResultsModalOpen(false);
   }
 
   async function handleSubmit(event) {
@@ -118,6 +120,8 @@ export default function App() {
     setValidationError(null);
     setNotification(null);
     setAnalysisResult(null);
+    setModalAnalysis(null);
+    setIsResultsModalOpen(false);
     setIsLoading(true);
 
     try {
@@ -127,6 +131,8 @@ export default function App() {
         signal: controller.signal,
       });
       setAnalysisResult(result);
+      setModalAnalysis(result);
+      setIsResultsModalOpen(true);
       setHealthState({ status: 'ok', detail: 'Backend API reachable' });
     } catch (err) {
       if (err && err.name === 'AbortError') {
@@ -156,6 +162,11 @@ export default function App() {
     }
   }
 
+  function handleOpenModalWithAnalysis(targetAnalysis) {
+    setModalAnalysis(targetAnalysis);
+    setIsResultsModalOpen(true);
+  }
+
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
@@ -163,6 +174,8 @@ export default function App() {
       </a>
 
       <Header
+        activePage={activePage}
+        onNavigate={(page) => setActivePage(page)}
         healthState={healthState}
         onRetryHealth={() => runHealthCheck()}
         onOpenMethodology={() => setActiveModal('methodology')}
@@ -170,108 +183,103 @@ export default function App() {
       />
 
       <main id="main-content" className="container main-content">
-        <UrlAnalyzerForm
-          urlInput={urlInput}
-          onUrlChange={handleUrlChange}
-          includeReputation={includeReputation}
-          onIncludeReputationChange={setIncludeReputation}
-          validationError={validationError}
-          isLoading={isLoading}
-          onSubmit={handleSubmit}
-          onReset={handleReset}
-        />
-
-        <NotificationBanner
-          notification={notification}
-          onDismiss={() => setNotification(null)}
-        />
-
-        {isLoading && (
-          <section className="panel-card loading-panel" aria-live="polite">
-            <span className="loading-radar" aria-hidden="true">
-              <ThreatScanIcon size={22} className="tone-lime" />
-            </span>
-            <div>
-              <h2 className="panel-title">Running Static URL Analysis...</h2>
-              <p className="muted-note">
-                Validating syntax, extracting registered domain components, evaluating heuristic
-                rules, and running the offline lexical model. No external webpage is being visited.
-              </p>
-            </div>
-          </section>
-        )}
-
-        {!isLoading && !analysisResult && (
-          <section className="panel-card empty-state-panel" aria-labelledby="empty-state-heading">
-            <div className="panel-header-row">
-              <div>
-                <span className="section-eyebrow">HOW INSPECTION WORKS</span>
-                <h2 id="empty-state-heading" className="panel-title">
-                  Ready to Inspect a Link Safely
-                </h2>
-              </div>
-              <ThreatScanIcon size={20} className="panel-icon tone-lime" />
-            </div>
-
-            <div className="how-grid">
-              <div className="how-step">
-                <span className="how-num">01</span>
-                <h3 className="how-title">Static URL Parsing</h3>
-                <p className="how-desc">
-                  Inspects scheme, IP literals, authority delimiters, punycode, subdomains, and
-                  public suffixes offline without visiting or resolving the target host.
-                </p>
-              </div>
-              <div className="how-step">
-                <span className="how-num">02</span>
-                <h3 className="how-title">Rules &amp; Advisory ML</h3>
-                <p className="how-desc">
-                  Combines correlation-capped deterministic warning rules with an offline lexical
-                  classifier trained on real URLs, explaining uncertainty clearly.
-                </p>
-              </div>
-              <div className="how-step">
-                <span className="how-num">03</span>
-                <h3 className="how-title">Opt-In Reputation</h3>
-                <p className="how-desc">
-                  External VirusTotal lookup stays off by default so sensitive URLs are never
-                  disclosed without your explicit consent.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {!isLoading && analysisResult && (
-          <div className="results-stack" aria-live="polite">
-            <RiskAssessmentCard riskAssessment={analysisResult.risk_assessment} />
-
-            <div className="results-two-col">
-              <MlAssessmentCard
-                mlAssessment={analysisResult.ml_assessment}
-                mlExplanation={analysisResult.ml_explanation}
-              />
-              <ReputationCard reputation={analysisResult.reputation} />
-            </div>
-
-            <FindingsPanel
-              findings={analysisResult.findings}
-              explanations={analysisResult.explanations}
+        {activePage === 'inspector' ? (
+          <>
+            <UrlAnalyzerForm
+              urlInput={urlInput}
+              onUrlChange={handleUrlChange}
+              includeReputation={includeReputation}
+              onIncludeReputationChange={setIncludeReputation}
+              validationError={validationError}
+              isLoading={isLoading}
+              onSubmit={handleSubmit}
+              onReset={handleReset}
             />
 
-            <ParsedUrlSummary parsedUrl={analysisResult.parsed_url} />
-
-            <RecommendationsPanel
-              recommendations={analysisResult.recommendations}
-              disclaimer={analysisResult.disclaimer}
+            <NotificationBanner
+              notification={notification}
+              onDismiss={() => setNotification(null)}
             />
-          </div>
+
+            {isLoading && (
+              <section className="panel-card loading-panel" aria-live="polite">
+                <span className="loading-radar" aria-hidden="true">
+                  <ThreatScanIcon size={22} className="tone-lime" />
+                </span>
+                <div>
+                  <h2 className="panel-title">Running Static URL Analysis...</h2>
+                  <p className="muted-note">
+                    Checking recent cache and evaluating syntax, domain structure, heuristic rules,
+                    and the offline lexical model. No external webpage is being visited.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {!isLoading && !analysisResult && (
+              <section className="panel-card empty-state-panel" aria-labelledby="empty-state-heading">
+                <div className="panel-header-row">
+                  <div>
+                    <span className="section-eyebrow">HOW INSPECTION WORKS</span>
+                    <h2 id="empty-state-heading" className="panel-title">
+                      Ready to Inspect a Link Safely
+                    </h2>
+                  </div>
+                  <ThreatScanIcon size={20} className="panel-icon tone-lime" />
+                </div>
+
+                <div className="how-grid">
+                  <div className="how-step">
+                    <span className="how-num">01</span>
+                    <h3 className="how-title">Static URL Parsing</h3>
+                    <p className="how-desc">
+                      Inspects scheme, IP literals, authority delimiters, punycode, subdomains, and
+                      public suffixes offline without visiting or resolving the target host.
+                    </p>
+                  </div>
+                  <div className="how-step">
+                    <span className="how-num">02</span>
+                    <h3 className="how-title">Rules &amp; Advisory ML</h3>
+                    <p className="how-desc">
+                      Combines correlation-capped deterministic warning rules with an offline lexical
+                      classifier trained on real URLs, explaining uncertainty clearly.
+                    </p>
+                  </div>
+                  <div className="how-step">
+                    <span className="how-num">03</span>
+                    <h3 className="how-title">Cache &amp; History</h3>
+                    <p className="how-desc">
+                      Reuses recent analyses within a 120-second window and stores privacy-redacted
+                      inspections persistently in SQLite history.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {!isLoading && analysisResult && (
+              <div className="results-stack" aria-live="polite">
+                <ResultSummaryCard
+                  analysis={analysisResult}
+                  onOpenDetails={() => handleOpenModalWithAnalysis(analysisResult)}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <HistoryPage onOpenAnalysis={handleOpenModalWithAnalysis} />
         )}
       </main>
 
       <Footer
         onOpenMethodology={() => setActiveModal('methodology')}
         onOpenPrivacy={() => setActiveModal('privacy')}
+      />
+
+      <ResultsModal
+        isOpen={isResultsModalOpen}
+        analysis={modalAnalysis}
+        onClose={() => setIsResultsModalOpen(false)}
       />
 
       <InfoModal
@@ -323,6 +331,13 @@ export default function App() {
           <p>
             ThreatScan never opens submitted URLs, never follows HTTP redirects, never executes
             remote JavaScript, and never stores submitted URLs in browser local or session storage.
+          </p>
+          <h3>Two-Minute Cache &amp; Redacted SQLite History</h3>
+          <p>
+            Completed analyses are cached for 120 seconds (configured via{' '}
+            <code>CACHE_TTL_SECONDS</code>) and recorded in the backend SQLite history database.
+            Embedded credentials and sensitive query/fragment parameters are automatically masked or
+            redacted before persistence.
           </p>
           <h3>Optional VirusTotal Reputation Disclosure</h3>
           <p>

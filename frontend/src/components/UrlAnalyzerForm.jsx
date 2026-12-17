@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EyeOff, GlobeLock, Loader2, RotateCcw, Search } from 'lucide-react';
+import { EyeOff, GlobeLock, Info, Loader2, RotateCcw, Search } from 'lucide-react';
 import ThreatScanIcon from './ThreatScanIcon';
 
 const HERO_HEADLINE = "Don't trust the link. Inspect it.";
@@ -40,7 +40,7 @@ export default function UrlAnalyzerForm({
         }
         return prev + 1;
       });
-    }, 34);
+    }, 58);
 
     return () => {
       window.clearTimeout(startTimeout);
@@ -155,6 +155,7 @@ export default function UrlAnalyzerForm({
                 className="toggle-input"
                 checked={includeReputation}
                 onChange={(event) => onIncludeReputationChange(event.target.checked)}
+                aria-describedby="vt-consent-tooltip"
                 disabled={isLoading}
               />
               <span className="toggle-track" aria-hidden="true">
@@ -168,13 +169,24 @@ export default function UrlAnalyzerForm({
                 </span>
               </span>
             </label>
+
+            <span className="tooltip-anchor">
+              <button
+                type="button"
+                className="tooltip-trigger"
+                aria-label="VirusTotal privacy disclosure details"
+                aria-describedby="vt-consent-tooltip"
+              >
+                <Info size={15} aria-hidden="true" />
+              </button>
+              <span id="vt-consent-tooltip" role="tooltip" className="hover-tooltip">
+                When enabled, the submitted URL identifier is disclosed to VirusTotal (a third-party
+                service) to check for an existing reputation report. ThreatScan never submits URLs
+                for new scans, automatically skips URLs containing embedded credentials or sensitive
+                parameters, and does not guarantee higher accuracy when enabled.
+              </span>
+            </span>
           </div>
-          <p className="consent-disclosure">
-            When enabled, the submitted URL identifier is disclosed to VirusTotal (a third-party
-            service) to check for an existing reputation report. ThreatScan never submits URLs for
-            new scans, automatically skips URLs containing embedded credentials or sensitive
-            parameters, and does not guarantee higher accuracy when enabled.
-          </p>
         </div>
       </form>
     </section>

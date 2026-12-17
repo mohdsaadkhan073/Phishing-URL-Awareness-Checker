@@ -25,8 +25,12 @@ function RiskLevelIcon({ riskLevel }) {
   }
 }
 
-export default function RiskAssessmentCard({ riskAssessment }) {
-  const [showBasis, setShowBasis] = useState(false);
+export default function RiskAssessmentCard({
+  riskAssessment,
+  defaultShowBasis = false,
+  mode = 'full',
+}) {
+  const [showBasis, setShowBasis] = useState(defaultShowBasis);
 
   if (!riskAssessment) {
     return null;
@@ -36,6 +40,78 @@ export default function RiskAssessmentCard({ riskAssessment }) {
   const maxScore = riskAssessment.max_score;
   const pct = Math.max(0, Math.min(100, Math.round((riskAssessment.score / maxScore) * 100)));
   const groups = riskAssessment.scoring_basis.groups;
+
+  if (mode === 'breakdown') {
+    return (
+      <section className="panel-card" aria-labelledby="score-breakdown-heading">
+        <div className="panel-header-row">
+          <div>
+            <span className="section-eyebrow">TRANSPARENT SCORE ATTRIBUTION</span>
+            <h3 id="score-breakdown-heading" className="panel-title">
+              Risk Score Breakdown ({riskAssessment.score} / {maxScore})
+            </h3>
+          </div>
+          <span className={`risk-badge risk-badge--${tone}`}>
+            <RiskLevelIcon riskLevel={riskAssessment.risk_level} />
+            <span>{riskAssessment.risk_level} Warning Level</span>
+          </span>
+        </div>
+
+        <div className="score-breakdown-grid">
+          <div className="metric-box">
+            <span className="metric-label">Deterministic rules</span>
+            <span className="metric-value">{riskAssessment.deterministic_score} pts</span>
+          </div>
+          <div className="metric-box">
+            <span className="metric-label">Advisory ML signal</span>
+            <span className="metric-value">
+              {riskAssessment.ml_signal_status === 'available'
+                ? `+${riskAssessment.ml_score_contribution} pts`
+                : 'Unavailable (not applied)'}
+            </span>
+          </div>
+          <div className="metric-box">
+            <span className="metric-label">External reputation</span>
+            <span className="metric-value">Reported separately</span>
+          </div>
+        </div>
+
+        {riskAssessment.scoring_basis && (
+          <div className="basis-details">
+            <p className="basis-explanation">{riskAssessment.scoring_basis.explanation}</p>
+            {groups.length > 0 ? (
+              <div className="table-scroll">
+                <table className="basis-table">
+                  <thead>
+                    <tr>
+                      <th>Evidence group</th>
+                      <th>Rules</th>
+                      <th>Raw</th>
+                      <th>Applied (cap)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groups.map((group) => (
+                      <tr key={group.group_id}>
+                        <td>{group.group_label}</td>
+                        <td className="mono-cell">{group.rule_ids.join(', ')}</td>
+                        <td className="mono-cell">{group.raw_points}</td>
+                        <td className="mono-cell">
+                          {group.applied_points} / {group.cap}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted-note">No deterministic evidence groups contributed points.</p>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section

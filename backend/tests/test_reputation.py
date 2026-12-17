@@ -420,7 +420,9 @@ class TestPhase3APIIntegration:
         assert data["risk_assessment"]["score"] == 0
         assert data["ml_assessment"]["status"] == "available"
 
-    def test_api_reputation_failure_or_success_preserves_phase2_score_and_findings(self, monkeypatch):
+    def test_api_reputation_failure_or_success_preserves_phase2_score_and_findings(
+        self, monkeypatch, tmp_path
+    ):
         client = TestClient(app)
         target = "http://paypal-login.security-check.example.com/verify-account"
 
@@ -454,7 +456,9 @@ class TestPhase3APIIntegration:
         assert with_rep["risk_assessment"]["score"] == baseline["risk_assessment"]["score"]
         assert any("virustotal" in rec.lower() for rec in with_rep["recommendations"])
 
-        # Failed lookup preserves local analysis completely
+        # Failed lookup preserves local analysis completely (isolate cache from found case)
+        monkeypatch.setenv("THREATSCAN_DB_PATH", str(tmp_path / "timeout_case.db"))
+
         def fake_timeout(ctx, *, include_reputation=False, **kwargs):
             return ReputationLookupResult(
                 status="timeout", provider="virustotal", checked=False, detail="timeout"
